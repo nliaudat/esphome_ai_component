@@ -80,6 +80,15 @@ struct ImageProcessorConfig {
   }
 };
 
+// Colour balance and brightness of the last decoded frame (0-255), to spot image problems such as a colour cast
+struct FrameStats {
+  bool valid{false};
+  float mean_red{0.0f};
+  float mean_green{0.0f};
+  float mean_blue{0.0f};
+  float brightness{0.0f};
+};
+
 struct ProcessingStats {
   uint32_t total_frames{0};
   uint32_t failed_frames{0};
@@ -245,6 +254,7 @@ class ImageProcessor {
  private:
   ImageProcessorConfig config_;
   ProcessingStats stats_;
+  FrameStats last_frame_stats_;
   std::mutex processing_mutex_;
   int bytes_per_pixel_{0};
 
@@ -330,6 +340,11 @@ class ImageProcessor {
    * Get the last fully processed (decoded & rotated) image.
    * Useful for debugging/preview without re-processing.
    */
+  /**
+   * @brief Colour statistics of the last frame. Not valid if no full frame was decoded (e.g. low memory).
+   */
+  const FrameStats &get_last_frame_stats() const { return this->last_frame_stats_; }
+
   std::shared_ptr<camera::CameraImage> get_last_processed_image() const { return last_processed_image_; }
 
 #if defined(USE_CAMERA_ROTATOR) || defined(DEV_ENABLE_ROTATION)

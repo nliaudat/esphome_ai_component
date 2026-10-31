@@ -674,6 +674,18 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   }
   auto processed_buffers = this->camera_coord_.process_frame(frame, zones);
 
+  const auto frame_stats = this->camera_coord_.get_last_frame_stats();
+  if (frame_stats.valid) {
+    if (this->frame_red_sensor_)
+      this->frame_red_sensor_->publish_state(frame_stats.mean_red);
+    if (this->frame_green_sensor_)
+      this->frame_green_sensor_->publish_state(frame_stats.mean_green);
+    if (this->frame_blue_sensor_)
+      this->frame_blue_sensor_->publish_state(frame_stats.mean_blue);
+    if (this->frame_brightness_sensor_)
+      this->frame_brightness_sensor_->publish_state(frame_stats.brightness);
+  }
+
   // Check for debug image (last processed master)
   if (this->generate_preview_ || this->request_preview_.load()) {
     auto preview = this->camera_coord_.get_debug_image();

@@ -197,6 +197,10 @@ meter_reader_tflite:
 
   total_inference_time_sensor: ${id_prefix}_inference_time
   capture_to_publish_time_sensor: ${id_prefix}_capture_to_publish_time
+  frame_red_sensor: ${id_prefix}_frame_red
+  frame_green_sensor: ${id_prefix}_frame_green
+  frame_blue_sensor: ${id_prefix}_frame_blue
+  frame_brightness_sensor: ${id_prefix}_frame_brightness
 
   # enable_flash_calibration: false # still in dev
 
