@@ -211,6 +211,10 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
 
   void set_total_inference_time_sensor(sensor::Sensor *s) { this->total_inference_time_sensor_ = s; }
   void set_capture_to_publish_time_sensor(sensor::Sensor *s) { this->capture_to_publish_time_sensor_ = s; }
+  void set_frame_red_sensor(sensor::Sensor *s) { this->frame_red_sensor_ = s; }
+  void set_frame_green_sensor(sensor::Sensor *s) { this->frame_green_sensor_ = s; }
+  void set_frame_blue_sensor(sensor::Sensor *s) { this->frame_blue_sensor_ = s; }
+  void set_frame_brightness_sensor(sensor::Sensor *s) { this->frame_brightness_sensor_ = s; }
   void set_debug_timing(bool enabled) { this->debug_timing_ = enabled; }
 
 #ifdef USE_WEB_SERVER
@@ -333,6 +337,10 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
 #endif
 
   sensor::Sensor *total_inference_time_sensor_{nullptr};
+  sensor::Sensor *frame_red_sensor_{nullptr};
+  sensor::Sensor *frame_green_sensor_{nullptr};
+  sensor::Sensor *frame_blue_sensor_{nullptr};
+  sensor::Sensor *frame_brightness_sensor_{nullptr};
   sensor::Sensor *capture_to_publish_time_sensor_{nullptr};
   bool debug_timing_{false};
 

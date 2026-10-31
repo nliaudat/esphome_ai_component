@@ -219,6 +219,44 @@ sensor:
     state_class: measurement
     icon: mdi:timer-outline
 
+  # Frame diagnostics: colour balance and brightness of the measured frame (see wiki/Calibration.md).
+  # Disabled in Home Assistant by default; enable them to check the image.
+  - platform: template
+    id: ${id_prefix}_frame_red
+    name: "Frame Red"
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    disabled_by_default: true
+    icon: mdi:palette
+
+  - platform: template
+    id: ${id_prefix}_frame_green
+    name: "Frame Green"
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    disabled_by_default: true
+    icon: mdi:palette
+
+  - platform: template
+    id: ${id_prefix}_frame_blue
+    name: "Frame Blue"
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    disabled_by_default: true
+    icon: mdi:palette
+
+  - platform: template
+    id: ${id_prefix}_frame_brightness
+    name: "Frame Brightness"
+    accuracy_decimals: 0
+    state_class: measurement
+    entity_category: diagnostic
+    disabled_by_default: true
+    icon: mdi:brightness-6
+
   # Capture to Publish Time
   - platform: template
     id: ${id_prefix}_capture_to_publish_time

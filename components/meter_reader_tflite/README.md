@@ -109,6 +109,20 @@ sensor:
     unit_of_measurement: "%"
 ```
 
+### Frame diagnostics
+
+To see the colour balance and brightness of each measured frame (0-255), link template sensors:
+
+```yaml
+meter_reader_tflite:
+  frame_red_sensor: frame_red
+  frame_green_sensor: frame_green
+  frame_blue_sensor: frame_blue
+  frame_brightness_sensor: frame_brightness
+```
+
+The controls package already provides these sensors, disabled by default in Home Assistant. A strong or changing colour cast, or very low brightness, points to an image problem rather than a crop zone or model problem. See [Calibrating a Meter Reader](../../wiki/Calibration.md). The values are only published when a full frame was decoded, so not in low-memory operation.
+
 ## 🔍 Debugging
 
 Set `debug: true` to see detailed breakdown of:

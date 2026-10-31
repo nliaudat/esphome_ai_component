@@ -35,6 +35,10 @@ class CameraCoordinator {
                                      bool normalize, const std::string &input_order);
 
   using ProcessResult = esphome::esp32_camera_utils::ImageProcessor::ProcessResult;
+  esp32_camera_utils::FrameStats get_last_frame_stats() const {
+    return this->image_processor_ ? this->image_processor_->get_last_frame_stats() : esp32_camera_utils::FrameStats{};
+  }
+
   std::vector<ProcessResult> process_frame(std::shared_ptr<camera::CameraImage> frame,
                                            const std::vector<esp32_camera_utils::CropZone> &zones);
 

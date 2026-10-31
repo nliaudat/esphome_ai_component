@@ -72,6 +72,33 @@ static void ensure_rgb_order(uint8_t *pixels, size_t pixel_count) {
   }
 }
 
+// Colour statistics of a frame as decoded (R, G, B: checked on the device with a fixed white balance). Samples every 8th pixel in both directions: enough for a mean, and
+// cheap compared to the decode.
+static FrameStats calculate_frame_stats(const uint8_t *rgb, int width, int height) {
+  static constexpr int STEP = 8;
+  FrameStats stats;
+  if (rgb == nullptr || width <= 0 || height <= 0)
+    return stats;
+  uint64_t sum_b = 0, sum_g = 0, sum_r = 0;
+  uint32_t count = 0;
+  for (int y = 0; y < height; y += STEP) {
+    const uint8_t *row = rgb + static_cast<size_t>(y) * static_cast<size_t>(width) * 3u;
+    for (int x = 0; x < width; x += STEP) {
+      const uint8_t *px = row + static_cast<size_t>(x) * 3u;
+      sum_r += px[0];
+      sum_g += px[1];
+      sum_b += px[2];
+      count++;
+    }
+  }
+  stats.mean_red = static_cast<float>(sum_r) / count;
+  stats.mean_green = static_cast<float>(sum_g) / count;
+  stats.mean_blue = static_cast<float>(sum_b) / count;
+  stats.brightness = 0.299f * stats.mean_red + 0.587f * stats.mean_green + 0.114f * stats.mean_blue;
+  stats.valid = true;
+  return stats;
+}
+
 // Debug macros for image processing analysis (restored from legacy code)
 #if defined(DEBUG_ESP32_CAMERA_UTILS) || defined(DEBUG_METER_READER_TFLITE) || \
     defined(DEBUG_OUT_PROCESSED_IMAGE_TO_SERIAL)
@@ -588,6 +615,7 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
   std::lock_guard<std::mutex> lock(this->processing_mutex_);
   std::vector<ProcessResult> results;
 
+  this->last_frame_stats_ = FrameStats{};
   this->stats_.total_frames++;
   uint32_t start_time = millis();
 
@@ -686,6 +714,12 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
     master_width = dec_w;
     master_height = dec_h;
     master_channels = decode_channels;
+
+    // Colour statistics on the decoded frame, before any software rotation: a rotated canvas has black
+    // corners (about 30 % of it at 13 degrees) that would lower all values.
+    if (master_channels == 3) {
+      this->last_frame_stats_ = calculate_frame_stats(master_decoded_buffer.get(), master_width, master_height);
+    }
 
 // 3. Rotate Master if needed (Software fallback for fine angles)
 #ifdef USE_CAMERA_ROTATOR
