@@ -123,6 +123,8 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
 
   void take_preview_image();
   void capture_preview();
+  /// Whether Setup Mode (continuous preview with the flash on) is active.
+  bool get_generate_preview() const { return this->generate_preview_; }
   std::shared_ptr<camera::CameraImage> get_preview_image();
 
  protected:

@@ -160,7 +160,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_FRAME_REQUEST_TIMEOUT, default=15000): cv.int_range(
             min=1000, max=60000
         ),
-        cv.Optional(CONF_CAMERA_RESOLUTION, default="640x480"): cv.All(
+        # Only to override the size read from the camera's own `resolution`.
+        cv.Optional(CONF_CAMERA_RESOLUTION): cv.All(
             cv.string_strict,
             cv.Length(min=5, max=12),
             lambda v: (
@@ -195,6 +196,20 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_NORMALIZE, default=False): cv.boolean,
     }
 ).extend(cv.polling_component_schema("60s"))
+
+
+def _camera_frame_size(camera_id):
+    """Return "WIDTHxHEIGHT" of the esp32_camera `resolution`, or None."""
+    cameras = CORE.config.get("esp32_camera")
+    if cameras is None:
+        return None
+    for camera_conf in cameras if isinstance(cameras, list) else [cameras]:
+        if camera_id is not None and str(camera_conf.get(CONF_ID)) != str(camera_id):
+            continue
+        # A validated enum member, such as ESP32_CAMERA_SIZE_1600X1200
+        match = re.search(r"(\d+)X(\d+)", str(camera_conf.get("resolution")))
+        return f"{match.group(1)}x{match.group(2)}" if match else None
+    return None
 
 
 def _final_validate(config):
@@ -264,8 +279,12 @@ async def to_code(config):
     if "show_crop_areas" in config:
         cg.add(var.set_show_crop_areas(config["show_crop_areas"]))
 
-    # Get camera resolution from config (defaults to 640x480)
-    res = config.get(CONF_CAMERA_RESOLUTION, "640x480")
+    # The camera's frame size. A window, applied at run time, makes it smaller.
+    res = (
+        config.get(CONF_CAMERA_RESOLUTION)
+        or _camera_frame_size(config.get(CONF_CAMERA_ID))
+        or "640x480"
+    )
     width, height = map(int, res.split("x"))
     # Validate pixel_format from YAML substitutions
     VALID_PIXEL_FORMATS = ("RGB888", "RGB565", "GRAYSCALE", "YUV422", "JPEG")

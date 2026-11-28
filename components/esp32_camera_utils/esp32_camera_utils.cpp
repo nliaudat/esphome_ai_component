@@ -31,6 +31,13 @@ void Esp32CameraUtils::loop() {
   this->report_window_frame_();
 }
 
+std::pair<int, int> Esp32CameraUtils::published_frame_size(int frame_width, int frame_height) const {
+  if (!this->has_config_ || this->camera_ == nullptr)
+    return this->window_control_.frame_size(frame_width, frame_height);
+  const CameraWindowControl::WindowConfig window{this->offset_x_, this->offset_y_, this->width_, this->height_, true};
+  return this->window_control_.update_dimensions_after_window(this->camera_, window, frame_width, frame_height);
+}
+
 void Esp32CameraUtils::report_window_frame_() {
   this->warn_if_window_clamped_(this->offset_x_, this->offset_y_, this->width_, this->height_);
 

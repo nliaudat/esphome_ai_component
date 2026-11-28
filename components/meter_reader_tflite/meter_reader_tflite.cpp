@@ -245,6 +245,14 @@ void MeterReaderTFLite::setup() {
     // After model loaded, we have input specs. Update CameraCoord.
     auto spec = this->tflite_coord_.get_model_spec();
 
+    // The camera is running by now, so a window's effect on the frame size is known.
+    if (this->esp32_camera_utils_) {
+      const auto size = this->esp32_camera_utils_->published_frame_size(this->camera_coord_.get_width(),
+                                                                        this->camera_coord_.get_height());
+      // Updates the current size only; the full frame stays the one a window reset restores.
+      this->camera_coord_.set_config(size.first, size.second, this->camera_coord_.get_format());
+    }
+
     // [MOVED] Sync Rotation FIRST
     if (this->esp32_camera_utils_) {
       this->rotation_ = this->esp32_camera_utils_->get_rotation();
@@ -700,8 +708,9 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
         }
       }
       this->update_preview_image(preview);
-    } else if (frame && this->generate_preview_) {
-      // Fallback: the image processor did not cache a preview (non-JPEG format or memory pressure).
+    } else if (frame) {
+      // Fallback: the image processor did not cache a preview (a preview requested
+      // outside Setup Mode, a non-JPEG format or memory pressure).
       // Copy the raw frame's JPEG data so /preview serves it directly.
       size_t len = frame->get_data_length();
 
@@ -1068,6 +1077,9 @@ void MeterReaderTFLite::capture_preview() {
   });
 }
 std::shared_ptr<camera::CameraImage> MeterReaderTFLite::get_preview_image() {
+  // Called by the web server: have the next processed frame refresh the preview,
+  // so /preview also works outside Setup Mode.
+  this->request_preview_.store(true);
   std::lock_guard<std::mutex> lock(this->preview_mutex_);
   return this->last_preview_image_;
 }

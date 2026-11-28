@@ -23,8 +23,11 @@ switch:
     id: ${id_prefix}_setup_mode_preview
     icon: "mdi:camera-cog"
     entity_category: config
-    optimistic: true
-    restore_mode: RESTORE_DEFAULT_OFF
+    # The component holds the state, so `generate_preview` in the YAML decides it
+    # at boot instead of a restored switch state overriding it.
+    restore_mode: DISABLED
+    lambda: |-
+      return id(${id_prefix}_meter_reader)->get_generate_preview();
     turn_on_action:
       - lambda: |-
           id(${id_prefix}_meter_reader)->set_generate_preview(true);

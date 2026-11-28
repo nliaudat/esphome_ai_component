@@ -31,6 +31,11 @@ class Esp32CameraUtils : public Component {
 
   bool set_camera_window(int offset_x, int offset_y, int width, int height);
 
+  /// Size of the images the camera publishes: the configured window on sensors
+  /// that publish the window itself, otherwise the frame. The arguments are the
+  /// frame size to assume when the camera cannot report it.
+  std::pair<int, int> published_frame_size(int frame_width, int frame_height) const;
+
   void set_camera(esp32_camera::ESP32Camera *camera) { this->camera_ = camera; }
 
   // New methods for image processing and camera management

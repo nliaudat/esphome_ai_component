@@ -107,7 +107,7 @@ esp32_camera_utils:
 
 ### Camera Window (digital zoom)
 
-Windowing is configured on `esp32_camera` with the native `window:` key, not in `meter_reader_tflite`. Keep `camera_resolution` in sync with `esp32_camera.resolution` so the component parses the frames with the right dimensions:
+Windowing is configured on `esp32_camera` with the native `window:` key, not in `meter_reader_tflite`. The component reads the frame size from `esp32_camera.resolution` and the window, so nothing has to be repeated here:
 
 ```yaml
 esp32_camera:
@@ -120,7 +120,7 @@ esp32_camera:
     height: 240
 
 meter_reader_tflite:
-  camera_resolution: 640x480   # must match esp32_camera.resolution
+  # camera_resolution: 640x480 # optional override of esp32_camera.resolution
 ```
 
 Coordinates are in `resolution` pixels (not full-sensor pixels) and the window must fit inside the resolution. See [`esp32_camera_utils`](../esp32_camera_utils/README.md) for the per-sensor rules.
@@ -161,6 +161,19 @@ not allow two invocations at once; `tflite_micro_runtime` serializes them since
 Set `background_inference: false` to run inference on the main loop instead, for
 example with an older runtime.
 
+## 🖼️ Preview
+
+With `web_server`, `/preview` shows the last frame.
+
+- **Setup Mode** (`generate_preview: true`, or the "Setup Mode (Preview)" switch):
+  the flash stays on and the preview is the processed image with the crop boxes.
+  The switch starts in the state set by the YAML.
+- **Otherwise:** opening the page asks for the next processed frame, shown as the
+  camera delivered it, without boxes. It appears after the next reading.
+
+The frame size comes from `esp32_camera.resolution` and the camera window.
+`camera_resolution` overrides the former.
+
 ## ⚙️ Configuration Reference
 
 | Option | Type | Default | Description |
@@ -170,7 +183,7 @@ example with an older runtime.
 | `validator` | ID | — | `value_validator` instance |
 | `confidence_threshold` | float 0–1 | `0.85` | Minimum confidence to publish |
 | `update_interval` | time | `60s` | Polling interval |
-| `camera_resolution` | string | `640x480` | Must match `esp32_camera.resolution` |
+| `camera_resolution` | string | from `esp32_camera` | Override of `esp32_camera.resolution` |
 | `input_order` | `RGB` / `BGR` / `GRAY` | derived | Channel order; defaults to `GRAY` for one input channel, `RGB` for three |
 | `normalize` | bool | `false` | Scale float inputs to 0–1 |
 | `frame_request_timeout` | ms | `15000` | Camera frame request timeout |
