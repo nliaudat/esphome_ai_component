@@ -87,8 +87,14 @@ The `ImageProcessor` class provides the core functionality:
 
 // Configuration
 ImageProcessorConfig config;
-config.width = 640;
-config.height = 480;
+config.camera_width = 640;
+config.camera_height = 480;
+config.pixel_format = "JPEG";
+config.model_width = 20;
+config.model_height = 32;
+config.model_channels = 3;
+config.input_type = kInputTypeUInt8;
+config.normalize = false;
 config.rotation = ROTATION_90;
 
 // Processing
@@ -101,7 +107,7 @@ processor.process_zone_to_buffer(image, zone, output_buffer, size);
 `esp32_camera_utils` is designed to run on devices **with or without PSRAM**. Large buffers are
 allocated with `heap_caps_aligned_alloc(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)` and **automatically
 fall back to internal RAM** when PSRAM is absent or exhausted. Never assume PSRAM exists — check
-`psramFound()` before relying on the sizes below.
+`heap_caps_get_free_size(MALLOC_CAP_SPIRAM)` before relying on the sizes below.
 
 Expected heap consumption (per frame, peak):
 
@@ -117,7 +123,8 @@ Key memory behaviors:
 
 - **BufferPool**: model-input buffers ≤ 50 KB are pooled and reused across frames (no per-frame
   heap churn). Pool stats are logged when `debug: true` is set.
-- **JPEG decode buffer**: allocated per frame with `jpeg_calloc_align()`; not pooled. On very
+- **JPEG decode buffer**: allocated per frame with `jpeg_calloc_align()`; not pooled. With
+  `meter_reader_tflite`'s `decoder_id`, the `camera_decoder` owns and reuses it instead. On very
   low-memory devices prefer `pixel_format: GRAYSCALE` or smaller resolutions.
 - **RAII everywhere**: JPEG decoders (`jpeg_dec_close`), JPEG buffers (`jpeg_free_align`) and heap
   buffers (`heap_caps_free`) are all released automatically — no manual `free()` in user code.

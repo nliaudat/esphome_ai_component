@@ -106,6 +106,17 @@ Configuration
       model: my_digit_model
       camera_id: my_camera
 
+Concurrent models
+-----------------
+
+Each entry has its own lock, and all entries share one lock around the model
+invocation: the optimized ESP-NN kernels keep their scratch buffers in globals,
+so only one model runs at a time. A model on the main loop waits for an
+inference running in another task. Code that reaches a model from a log callback
+during an invocation is refused if that model is busy, instead of blocking.
+Components with their own interpreter, such as ``micro_wake_word``, are not
+covered.
+
 Model sources
 -------------
 
@@ -241,7 +252,7 @@ Dependencies
 ------------
 
 - ``esp32`` (required)
-- ``tflite_model_source`` (required; the other five are auto-loaded)
+- ``tflite_model_source`` (required; the others are auto-loaded)
 - ``espressif/esp-tflite-micro`` 1.4.1 (IDF component)
 - ``espressif/esp-nn`` 1.5.0 (IDF component)
 - ``esphome/esp-micro-speech-features`` 1.2.3 (audio models only)

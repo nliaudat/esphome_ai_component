@@ -67,6 +67,12 @@ auto-loads the other seven.
       - source: github://pr#23267
         components: [tflite_micro_runtime]
 
+The repository's root test configurations also load the upstream camera
+components from their PR heads: ``config.yaml`` uses ``camera_decoder``
+(:pr:`22767`) and ``tflite_camera`` (:pr:`23211`), and the analog gauge and
+seven-segment configurations use the upstream ``analog_gauge_reader``
+(:pr:`22989`) and ``ssocr_reader`` (:pr:`23000`).
+
 ``tflite_micro_helper`` has been **removed**; its page documents the old
 component and the migration path. ``micro_wake_word`` is now the upstream
 self-contained component (no local runtime dependency).

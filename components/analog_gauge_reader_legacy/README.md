@@ -33,10 +33,10 @@ The latest version (v2) introduces significant enhancements:
 
 | Algorithm | Speed | Robustness | Best For | Documentation |
 | :--- | :--- | :--- | :--- | :--- |
-| **Radial Profile** (Default) | Fast (~10ms) | ⭐⭐⭐⭐ | Default. Uses smart "Center Connectivity" and Preprocessing (Top-Hat) to resolve 180° ambiguity and ignore glare. | [Read More](algo_radial.md) |
-| **Legacy** | Fast (~10ms) | ⭐⭐ | **Fallback**. Raw intensity scan. Now upgraded with Connectivity checks. Use if filters fail. | [Read More](algo_legacy.md) |
-| **Hough Transform** | Slow (~80ms) | ⭐⭐⭐ | Voting-based. Excellent for broken needles or heavy clutter. | [Read More](algo_hough.md) |
-| **Template Match** | Very Slow (~150ms) | ⭐⭐ | Brute-force verification. Finds "Brightest Line" in Top-Hat image. | [Read More](algo_template_matching.md) |
+| **Radial Profile** (Default) | Fast (~10ms) | ⭐⭐⭐⭐ | Default. Uses smart "Center Connectivity" and Preprocessing (Top-Hat) to resolve 180° ambiguity and ignore glare. | [Read More](analog_gauge_reader_algo_radial.md) |
+| **Legacy** | Fast (~10ms) | ⭐⭐ | **Fallback**. Raw intensity scan. Now upgraded with Connectivity checks. Use if filters fail. | [Read More](analog_gauge_reader_algo_legacy.md) |
+| **Hough Transform** | Slow (~80ms) | ⭐⭐⭐ | Voting-based. Excellent for broken needles or heavy clutter. | [Read More](analog_gauge_reader_algo_hough.md) |
+| **Template Match** | Very Slow (~150ms) | ⭐⭐ | Brute-force verification. Finds "Brightest Line" in Top-Hat image. | [Read More](analog_gauge_reader_algo_template_matching.md) |
 | **Auto** | Variable | - | Runs comparison and picks highest confidence. Good for calibration. | - |
 
 > **Note on 180° Ambiguity**: All algorithms now feature **Center Connectivity Logic**. They trace the needle from the hub outwards and stop at gaps. This automatically distinguishes the long "Head" from the short "Tail" of the needle, ensuring accurate 0-360° detection without manual range tuning.
@@ -65,7 +65,7 @@ value_validator:
   allow_negative_rates: true  # Analog gauges can go both ways
   max_rate_change: 0.25
 
-analog_gauge_reader:
+analog_gauge_reader_legacy:
   id: analog_main
   # Camera Reference
   camera_id: my_camera
@@ -182,7 +182,7 @@ This exposes:
 - **Algorithm Selector**: Switch between detection algorithms (Legacy, Radial Profile, Hough, Template, Auto) at runtime.
 
 ### Shared Flash Cycle
-`analog_gauge_reader` and `meter_reader_tflite` can read the same camera with a single flash cycle. Point both components at the same `flash_light_controller`:
+`analog_gauge_reader_legacy` and `meter_reader_tflite` can read the same camera with a single flash cycle. Point both components at the same `flash_light_controller`:
 
 ```yaml
 flash_light_controller:
@@ -195,7 +195,7 @@ meter_reader_tflite:
   # ...
   flash_light_controller: my_flash_controller
 
-analog_gauge_reader:
+analog_gauge_reader_legacy:
   # ...
   flash_light_controller: my_flash_controller
 ```

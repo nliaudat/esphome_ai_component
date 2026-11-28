@@ -4,7 +4,7 @@
 > **ALPHA STAGE SOFTWARE**
 > This component is currently in **ALPHA**. It is experimental, may be unstable, and the configuration API is subject to change. Use with caution.
 
-The `ssocr_reader` is an ESPHome component designed to read **7-segment displays** (like water meters, energy meters) using a simple, lightweight Optical Character Recognition (OCR) algorithm.
+`ssocr_reader_legacy` is an ESPHome component designed to read **7-segment displays** (like water meters, energy meters) using a simple, lightweight Optical Character Recognition (OCR) algorithm.
 
 Unlike the `meter_reader_tflite` component which uses Neural Networks (AI), this component uses **traditional computer vision** techniques (thresholding, segmentation, and vertical projection).
 
@@ -25,7 +25,7 @@ value_validator:
   allow_negative_rates: false
   max_absolute_diff: 50
 
-ssocr_reader:
+ssocr_reader_legacy:
   id: ssocr_main
   # Camera ID to use (from esp32_camera)
   camera_id: my_camera

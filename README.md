@@ -53,6 +53,8 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
+| **[micro_wake_word](./components/micro_wake_word)** | Local copy of the upstream `micro_wake_word` component, used to test wake word changes. |
+| **[camera](./components/camera)** | Local copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)), used by the build tests. See [camera_layer_next](./docs/camera_layer_next.rst). |
 
 ### Legacy
 
@@ -157,7 +159,24 @@ meter_reader_tflite:
 
 #### Option B: Seven-Segment OCR Reader (No AI)
 
+The two `*_runner` readers use the upstream camera components, which are fetched from their PR heads until they are merged:
+
 ```yaml
+external_components:
+  - source:
+      type: git
+      url: https://github.com/nliaudat/esphome_ai_component
+      ref: next
+    components: [ssocr_reader_runner, value_validator]
+  - source: github://pr#22767
+    components: [camera, camera_decoder]
+  - source: github://pr#22999
+    components: [seven_segment_ocr]
+
+camera_decoder:
+  id: my_decoder
+  output_type: GRAYSCALE
+
 value_validator:
   id: my_validator
   allow_negative_rates: false
@@ -170,12 +189,33 @@ ssocr_reader_runner:
   validator: my_validator
   update_interval: 60s
   threshold_level: 128
-  digit_count: 8
+  digit_count: 6          # 1 to 7
+  crop_x: 100             # the crop must contain the digits only
+  crop_y: 200
+  crop_w: 300
+  crop_h: 80
+  value:
+    name: "Meter reading"
 ```
 
 #### Option C: Analog Gauge Reader (No AI)
 
 ```yaml
+external_components:
+  - source:
+      type: git
+      url: https://github.com/nliaudat/esphome_ai_component
+      ref: next
+    components: [analog_gauge_reader_runner, value_validator]
+  - source: github://pr#22767
+    components: [camera, camera_decoder]
+  - source: github://pr#22985
+    components: [gauge_needle_detector]
+
+camera_decoder:
+  id: my_decoder
+  output_type: GRAYSCALE   # RGB888 is required for colour dials
+
 value_validator:
   id: my_validator
   allow_negative_rates: true  # Analog gauges can go both ways
@@ -187,11 +227,19 @@ analog_gauge_reader_runner:
   decoder_id: my_decoder
   validator: my_validator
   update_interval: 60s
+  value_sensor:
+    name: "Gauge total"
   dials:
-    - min_value: 0
-      max_value: 100
-      radius_min: 20
-      radius_max: 80
+    - id: dial_1
+      crop_x: 0
+      crop_y: 0
+      crop_w: 64
+      crop_h: 64
+      min_value: 0
+      max_value: 10
+      min_angle: 0
+      max_angle: 360
+```
 
 #### Option D: Data Collector (Active Learning)
 
@@ -214,8 +262,6 @@ meter_reader_tflite:
   collect_min_digit_confidence: 0.80
 ```
 
-```
-
 > [!NOTE]
 > **Rotation behavior**: The `rotation` setting lives on `esp32_camera_utils` and only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
 
@@ -230,6 +276,18 @@ Most parameters are now exposed to Home Assistant for real-time adjustment witho
 
 These entities normally appear under the device in Home Assistant.
 
+
+## 🧪 Test Configurations
+
+The configurations at the repository root exercise the components together. The upstream components they load come from open PRs, so they follow those branches.
+
+| Configuration | What it tests |
+|---|---|
+| [config.yaml](./config.yaml) | `meter_reader_tflite` decoding through `camera_decoder` ([#22767](https://github.com/esphome/esphome/pull/22767)), with `tflite_camera` ([#23211](https://github.com/esphome/esphome/pull/23211)) running beside it. Needs `datacollector_api_key` in `secrets.yaml`. |
+| [config_analog_gauge_reader_test.yaml](./config_analog_gauge_reader_test.yaml) | `meter_reader_tflite` and the upstream `analog_gauge_reader` ([#22989](https://github.com/esphome/esphome/pull/22989)) |
+| [config_ssocr_test.yaml](./config_ssocr_test.yaml) | The upstream `ssocr_reader` ([#23000](https://github.com/esphome/esphome/pull/23000)) |
+
+The upstream readers do not take `value_validator` or `flash_light_controller`; use the `*_runner` readers when you need them.
 
 ## ✨ Key Features
 
@@ -327,25 +385,6 @@ New optimized models are available for digit recognition that significantly impr
 *   **Performance**: Capable of full image processing and 8-digit inference in **less than 60 ms** [esp32-S3] (1150 ms for legacy esp32) on v3 model.
 
 These models are recommended for faster response times and lower power consumption.
-
-## 🆘 Call for Contributors
-
-**This project needs your help!**
-
-This component has grown to **over 20,000 lines of C++ code**, implementing complex features like Neural Network inference (`tflite-micro`), Image Processing, and native ESPHome integration.
-
-> [!NOTE]
-> **AI-Assisted Development**: While the legacy version was manually written, this new modular version (v2.0) leverages AI assistance to achieve advanced features like **dual-core optimizations**, **complex memory management**, and **leak prevention** that were beyond my initial ESPHome knowledge. While the results are excellent and performance is high, this approach has introduced complexity that needs human review.
-
-It was a significant effort to develop, and maintaining it alone is becoming increasingly difficult. I cannot respond to every discussion, issue, or feature request on my own.
-
-**We are looking for:**
-*   **C++ Developers**: optimization, bug fixes, and new features. To **review the code** and refine the AI-generated portions.
-*   **Power Users**: to help answer questions in discussions and test new releases.
-*   **Documentation Writers**: to help keep the wiki and guides up to date.
-*   **Promoters**: I don't use social media (personal choice to keep my life quiet), so I rely on you to talk about this project!
-
-If you love this project and want to see it thrive, please consider contributing!
 
 ## 📄 License
 

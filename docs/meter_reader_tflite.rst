@@ -98,20 +98,27 @@ Configuration variables
 - **confidence_threshold** (*Optional*): Minimum confidence to publish a
   reading, 0–1. Defaults to ``0.85``.
 - **update_interval** (*Optional*): Polling interval. Defaults to ``60s``.
-- **camera_resolution** (*Optional*): Resolution string (e.g. ``640x480``) that
-  must match ``esp32_camera.resolution``. Defaults to ``640x480``.
+- **camera_resolution** (*Optional*): Overrides the frame size, e.g.
+  ``640x480``. By default it is read from ``esp32_camera.resolution``, and a
+  camera window is applied to it when the model loads.
+- **decoder_id** (*Optional*): ID of a ``camera_decoder``
+  (:pr:`22767`) that decodes the frames. Its ``output_type`` must be ``RGB888``
+  and its ``rotation`` 0. See `Camera decoder`_.
+- **background_inference** (*Optional*, boolean): On dual-core chips, run
+  inference in its own task. Defaults to ``true``. See `Running other models`_.
 - **frame_request_timeout** (*Optional*): Camera frame request timeout in ms,
   1000–60000. Defaults to ``15000``.
 - **show_crop_areas** (*Optional*, boolean): Draw the crop zones on the preview
   image. Defaults to ``true``.
-- **generate_preview** (*Optional*, boolean): Serve a ``/preview`` image (crop
-  areas drawn) from the web server. Defaults to ``false``.
+- **generate_preview** (*Optional*, boolean): Start in Setup Mode. See
+  `Preview`_. Defaults to ``false``.
 - **enable_flash_calibration** (*Optional*, boolean): Enable the flash
   calibration mode. Defaults to ``false``.
 - **start_flash_calibration_button** (*Optional*): Button ID used to start a
   flash calibration.
 - **unload_button** / **reload_button** (*Optional*): Button IDs that unload or
-  reload the model at runtime.
+  reload the model at runtime. Unloading waits for a running inference; a reload
+  is ignored unless the resources are unloaded.
 
 **Integration**
 
@@ -158,6 +165,51 @@ Configuration variables
   (*Optional*): Sensor IDs that receive the corresponding diagnostics. With
   ``debug_memory: true`` the arena/heap sensors are created automatically, so
   these keys are only needed to point at your own sensors.
+
+Camera decoder
+--------------
+
+By default the component decodes JPEG frames itself. With ``decoder_id`` it uses
+a ``camera_decoder``, whose output buffer can be reserved once at boot:
+
+.. code-block:: yaml
+
+    external_components:
+      - source: github://pr#22767
+        components: [camera, camera_decoder]
+
+    camera_decoder:
+      id: meter_decoder
+      output_type: RGB888
+      width: 640   # largest expected frame
+      height: 480
+
+    meter_reader_tflite:
+      decoder_id: meter_decoder
+
+Rotation stays on ``esp32_camera_utils``. A 90, 180 or 270 degree rotation and
+the preview still use the built-in decode.
+
+Running other models
+--------------------
+
+Another model (``tflite_camera``, ``tflite_image``, ...) can start while the
+meter reader's task runs inference. ESP-NN does not allow two invocations at
+once; :doc:`tflite_micro_runtime` serializes them, so a model on the main loop
+waits for the running one. ``micro_wake_word`` has its own interpreter and is
+not covered. ``background_inference: false`` runs the meter reader's inference
+on the main loop instead.
+
+Preview
+-------
+
+With ``web_server``, ``/preview`` shows the last frame.
+
+- **Setup Mode** (``generate_preview: true``, or the "Setup Mode (Preview)"
+  switch): the flash stays on and the preview is the processed image with the
+  crop boxes. The switch starts in the state set by the YAML.
+- **Otherwise:** opening the page asks for the next processed frame, shown as the
+  camera delivered it, without boxes. It appears after the next reading.
 
 Performance
 -----------

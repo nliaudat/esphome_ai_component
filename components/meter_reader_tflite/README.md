@@ -154,8 +154,9 @@ A 90, 180 or 270 degree rotation and the preview still use the built-in decode.
 On a dual-core chip the meter reader runs inference in its own task, so another
 model (`tflite_camera`, `tflite_image`, ...) can start while it runs. ESP-NN does
 not allow two invocations at once; `tflite_micro_runtime` serializes them since
-[esphome/esphome#23267](https://github.com/esphome/esphome/pull/23267) commit
-`65d53dfdae`, and a model on the main loop then waits for the running one.
+[esphome/esphome#23267](https://github.com/esphome/esphome/pull/23267) commits
+`65d53dfdae` and `c49cafff54`, and a model on the main loop then waits for the
+running one.
 `micro_wake_word` has its own interpreter and is not covered.
 
 Set `background_inference: false` to run inference on the main loop instead, for
@@ -195,7 +196,9 @@ The frame size comes from `esp32_camera.resolution` and the camera window.
 | `crop_zones_global` | ID | — | `globals` holding the crop-zone JSON |
 | `value_sensor` / `confidence_sensor` | ID | — | Publish reading / confidence |
 | `inference_logs` / `main_logs` | ID | — | Text sensors receiving logs |
-| `generate_preview` | bool | `false` | Serve `/preview` with crop areas drawn |
+| `decoder_id` | ID | — | `camera_decoder` (RGB888, no rotation) that decodes the frames |
+| `background_inference` | bool | `true` | Run inference in its own task on dual-core chips |
+| `generate_preview` | bool | `false` | Setup Mode: flash on, `/preview` with crop areas drawn |
 | `show_crop_areas` | bool | `true` | Draw crop areas on the preview |
 | `enable_flash_calibration` | bool | `false` | Enable flash calibration mode |
 | `start_flash_calibration_button` | ID | — | Button that starts a flash calibration |

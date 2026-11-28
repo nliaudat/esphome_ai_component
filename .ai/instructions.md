@@ -854,10 +854,6 @@ enables the grouped test runner to merge common configs.
   `tflite_micro_runtime`, which is the `#21288` core plus its results layer; one
   `source` per ref) and the project components from `../../../components`
   (`type: local`).
-- A `globals:` entry is required in the fixture: `esp32_camera_utils` AUTO_LOADs
-  the core `globals` component, and an auto-loaded MULTI_CONF component still has
-  to contain at least one entry, otherwise validation fails with
-  `'type' is a required option for [globals]`.
 - `esphome config` on a fixture re-fetches the PR heads and takes ~1 min; run it
   as a foreground command and poll the redirected log file.
 

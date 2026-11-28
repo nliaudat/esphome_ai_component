@@ -15,21 +15,18 @@ This branch exercises the camera-layer pull requests together:
   ([esphome#22768](https://github.com/esphome/esphome/pull/22768)) warns at
   config time when a ``window`` reaches past the ``resolution``.
 
-Why a local ``camera`` component exists
----------------------------------------
+The local ``camera`` component
+------------------------------
 
-Both #22767 and #22766 edit ``esphome/components/camera/camera.h`` from ``dev``,
-and each carries only its own addition. Fetched as external components they
-override each other, so a build could use ``camera_decoder`` or
-``camera_image``, but not both.
+``components/camera/`` in this repository is a copy of the ``camera`` component
+with the additions of both PRs. It was needed while each PR carried only its own
+change to ``camera.h``; their camera files are now identical to this copy, so a
+configuration can load ``camera`` from one of them instead. The root test
+configurations take ``camera`` and ``camera_decoder`` from #22767. Some build
+fixtures still use the local copy.
 
-``components/camera/`` in this repository is a local **union overlay**: the
-``dev`` (2026.12) camera component plus both additions. Fixtures list it in
-``external_components`` and take only ``camera_decoder`` / ``camera_image``
-from the PR heads, so all of them compile in one build.
-
-This overlay is test scaffolding. Remove it, and the ``camera`` entries from
-the fixtures, once the two PRs are merged and ``dev`` carries both changes.
+This is test scaffolding. Remove it, and the ``camera`` entries from the
+fixtures, once the two PRs are merged and ``dev`` carries both changes.
 
 Fixtures
 --------
@@ -47,7 +44,8 @@ Fixtures
 Requester note
 --------------
 
-``camera_image`` requests frames with ``COMPONENT_REQUESTER``, so they are
-served only to it. The readers still use ``camera::IDLE`` (as the upstream
-readers do); consider moving them to ``COMPONENT_REQUESTER`` once the camera
+``camera_image`` and the upstream ``analog_gauge_reader`` (:pr:`22989`) and
+``ssocr_reader`` (:pr:`23000`) request frames with ``COMPONENT_REQUESTER``, so
+those frames are not sent to the API or the web server. The local ``*_runner``
+readers still use ``camera::IDLE``; consider moving them to ``COMPONENT_REQUESTER`` once the camera
 header is unified in ``dev``.

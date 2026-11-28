@@ -303,7 +303,7 @@ See [Memory Management](setup.md#memory-management) for details.
 3. `camera_webserver.yaml` include is **after** the camera configs, not before
 4. `logger:` has at least INFO level to see preview handler messages
 
-**Fix:** Compare your config against the template in `config_prokyber_s3.yaml` (lines 94-116 for `esp32_camera_utils`, 202-205 for `meter_reader_tflite`, 285-286 for `web_server`, 312 for the include).
+**Fix:** Check these parts of your config: `enable_drawing: true` under `esp32_camera_utils:`; `generate_preview` and `show_crop_areas` under `meter_reader_tflite:`; a `web_server:` entry with `port: 80`; and the `camera_webserver.yaml` include under `packages:`. Outside Setup Mode an image appears only after the next reading that follows opening the page.
 
 ### 4.5 "Model loads but inference returns garbage"
 
@@ -354,3 +354,4 @@ web_server:
 
 packages:
   - !include camera_webserver.yaml  # Required for preview
+```
