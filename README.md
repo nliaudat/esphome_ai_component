@@ -56,6 +56,56 @@ The repository allows you to use specific components based on your needs:
 | **[micro_wake_word](./components/micro_wake_word)** | Local copy of the upstream `micro_wake_word` component, used to test wake word changes. |
 | **[camera](./components/camera)** | Local copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)), used by the build tests. See [camera_layer_next](./docs/camera_layer_next.rst). |
 
+### ESPHome Components (upstream pull requests)
+
+These components are submitted to [ESPHome](https://github.com/esphome/esphome) and live in their pull requests, not in this repository. While a pull request is open, load its component with `source: github://pr#<number>` (see [Installation](#1-installation)). Where two pull requests are listed, the second builds on the first.
+
+#### Camera
+
+| Component | Pull request | Description |
+|---|---|---|
+| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | JPEG decoder shared by camera consumers |
+| `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | Camera frames as an `image` for displays |
+| `esp32_camera` | [#22768](https://github.com/esphome/esphome/pull/22768) | Change: warns when a window extends past the resolution |
+
+#### Readers without AI
+
+| Component | Pull request | Description |
+|---|---|---|
+| `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | Needle angle detection for analog dials |
+| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | Reads analog dials from camera frames |
+| `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | Seven-segment digit recognition |
+| `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | Reads seven-segment displays from camera frames |
+
+#### TFLite runtime
+
+| Component | Pull request | Description |
+|---|---|---|
+| `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | Model source resolution |
+| `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | Operator table and resolver |
+| `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | PSRAM-aware tensor arena allocator |
+| `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | Output post-processing |
+| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | Model loader and CRC32 verification |
+| `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | Debug logging for models |
+| `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | Model file reader |
+| `tflite_micro_runtime` | [#21288](https://github.com/esphome/esphome/pull/21288), [#23267](https://github.com/esphome/esphome/pull/23267) | Runtime core, then results and `on_result` |
+
+#### TFLite model kinds
+
+| Component | Pull request | Description |
+|---|---|---|
+| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | Image classification |
+| `tflite_detection` | [#23110](https://github.com/esphome/esphome/pull/23110), [#23385](https://github.com/esphome/esphome/pull/23385) | Object detection; raw YOLOv5 and YOLOv8 outputs |
+| `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | Pixel segmentation |
+| `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | Keypoints |
+| `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | Feature vectors |
+| `tflite_text` | [#23114](https://github.com/esphome/esphome/pull/23114), [#23386](https://github.com/esphome/esphome/pull/23386) | Text; on-device WordPiece tokenizer |
+| `tflite_audio` | [#23115](https://github.com/esphome/esphome/pull/23115) | Streaming audio |
+| `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
+| `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
+| `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
+| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387) | Change: multi-class and non-streaming audio models |
+
 ### Legacy
 
 | Component | Description |
