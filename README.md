@@ -338,7 +338,7 @@ The configurations at the repository root exercise the components together. The 
 | [config.yaml](./config.yaml) | `meter_reader_tflite` decoding through `camera_decoder` ([#22767](https://github.com/esphome/esphome/pull/22767)), with `tflite_camera` ([#23211](https://github.com/esphome/esphome/pull/23211)) running beside it. Needs `datacollector_api_key` in `secrets.yaml`. |
 | [config_analog_gauge_reader_test.yaml](./config_analog_gauge_reader_test.yaml) | `meter_reader_tflite` and the upstream `analog_gauge_reader` ([#22989](https://github.com/esphome/esphome/pull/22989)) |
 | [config_ssocr_test.yaml](./config_ssocr_test.yaml) | The upstream `ssocr_reader` ([#23000](https://github.com/esphome/esphome/pull/23000)) |
-| [config_microwakeword.yaml](./config_microwakeword.yaml) | Audio: wake word detection with `tflite_audio` ([#23115](https://github.com/esphome/esphome/pull/23115)) |
+| [config_audio_test.yaml](./config_audio_test.yaml) | Audio: wake word detection with `tflite_audio` ([#23115](https://github.com/esphome/esphome/pull/23115)) |
 
 The upstream readers do not take `value_validator` or `flash_light_controller`; use the `*_runner` readers when you need them.
 
