@@ -1,12 +1,12 @@
 # ESPHome build test: micro_wake_word (common)
-# Upstream component: wake word model resolved from the official manifest name.
+# Component of esphome/esphome#23387, loaded from the PR head; the wake word
+# model is resolved from the official manifest name. The new output_index and
+# inference_interval options need a classifier model and are not covered here.
 
 external_components:
-  - source:
-      type: local
-      path: ../../../components
-    components:
-      - micro_wake_word
+  - source: github://pr#23387
+    components: [micro_wake_word]
+    refresh: 1d
 
 # Minimal I2S audio config for build validation
 # Pins are provided per-platform via substitutions in test.<platform>.yaml.

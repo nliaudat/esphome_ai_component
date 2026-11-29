@@ -53,7 +53,7 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
-| **[micro_wake_word](./components/micro_wake_word)** | Local copy of the upstream `micro_wake_word` component, used to test wake word changes. |
+| **[micro_wake_word](./components/micro_wake_word)** | Local copy of the upstream `micro_wake_word` component. The wake word sample and build test now load [#23387](https://github.com/esphome/esphome/pull/23387) instead. |
 | **[camera](./components/camera)** | Local copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)), used by the build tests. See [camera_layer_next](./docs/camera_layer_next.rst). |
 
 ### ESPHome Components (upstream pull requests)
