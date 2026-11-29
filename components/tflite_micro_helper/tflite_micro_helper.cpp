@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <esp_heap_caps.h>
+#include "miniz.h"  // ROM inflate (tinfl), available on all ESP32 variants
 
 namespace esphome::tflite_micro_helper {
 
@@ -11,8 +12,69 @@ static const char *const TAG = "tflite_micro_helper";
 void TFLiteMicroHelper::set_tensor_arena_size(size_t size) { this->tensor_arena_size_requested_ = size; }
 
 void TFLiteMicroHelper::set_model(const uint8_t *model_data, size_t model_size) {
+  this->release_decompressed_model_();
+  this->compressed_model_data_ = nullptr;
+  this->compressed_model_length_ = 0;
   this->model_data_ = model_data;
   this->model_length_ = model_size;
+}
+
+void TFLiteMicroHelper::set_compressed_model(const uint8_t *compressed_data, size_t compressed_size,
+                                             size_t model_size) {
+  this->release_decompressed_model_();
+  this->compressed_model_data_ = compressed_data;
+  this->compressed_model_length_ = compressed_size;
+  this->model_data_ = nullptr;
+  this->model_length_ = model_size;
+}
+
+void TFLiteMicroHelper::release_decompressed_model_() {
+  if (this->decompressed_model_ == nullptr)
+    return;
+  this->decompressed_model_.reset();
+  this->model_data_ = nullptr;
+}
+
+bool TFLiteMicroHelper::decompress_model_() {
+  const size_t model_size = this->model_length_;
+  ESP_LOGI(TAG, "Decompressing model: %zu -> %zu bytes", this->compressed_model_length_, model_size);
+
+  // The flatbuffer must stay resident while the model is loaded, so put it in
+  // PSRAM when available. TFLM expects 16-byte aligned model data.
+  uint32_t caps = MemoryManager::has_psram() ? (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : MALLOC_CAP_8BIT;
+  auto *buffer = static_cast<uint8_t *>(heap_caps_aligned_alloc(16, model_size, caps));
+  if (buffer == nullptr) {
+    ESP_LOGE(TAG, "Failed to allocate %zu bytes for the decompressed model", model_size);
+    return false;
+  }
+  this->decompressed_model_.reset(buffer);
+
+  // The decompressor state is ~11 KB: keep it off the task stack.
+  auto *inflator = static_cast<tinfl_decompressor *>(heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_8BIT));
+  if (inflator == nullptr) {
+    ESP_LOGE(TAG, "Failed to allocate %zu bytes for the decompressor", sizeof(tinfl_decompressor));
+    this->decompressed_model_.reset();
+    return false;
+  }
+  tinfl_init(inflator);
+  size_t in_size = this->compressed_model_length_;
+  size_t out_size = model_size;
+  uint32_t start = millis();
+  tinfl_status status =
+      tinfl_decompress(inflator, this->compressed_model_data_, &in_size, buffer, buffer, &out_size,
+                       TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+  heap_caps_free(inflator);
+
+  if (status != TINFL_STATUS_DONE || out_size != model_size) {
+    ESP_LOGE(TAG, "Model decompression failed (status %d, %zu of %zu bytes)", static_cast<int>(status), out_size,
+             model_size);
+    this->decompressed_model_.reset();
+    return false;
+  }
+
+  this->model_data_ = buffer;
+  ESP_LOGI(TAG, "Model decompressed in %u ms", static_cast<unsigned>(millis() - start));
+  return true;
 }
 
 bool TFLiteMicroHelper::allocate_tensor_arena_() {
@@ -134,6 +196,14 @@ bool TFLiteMicroHelper::load_model() {
   LoadStats stats;
   stats.load_start_ms = millis();
 
+  if (this->compressed_model_data_ != nullptr && this->decompressed_model_ == nullptr &&
+      !this->decompress_model_()) {
+    stats.total_load_time_ms = millis() - stats.load_start_ms;
+    this->last_load_stats_ = stats;
+    this->state_.store(LoadState::UNLOADED);
+    return false;
+  }
+
   if (this->model_data_ == nullptr || this->model_length_ == 0) {
     ESP_LOGE(TAG, "Model data is NULL or empty");
     stats.total_load_time_ms = millis() - stats.load_start_ms;
@@ -226,6 +296,10 @@ void TFLiteMicroHelper::unload_model(bool reset_config) {
   this->tensor_arena_allocation_.data.reset();
   this->tensor_arena_allocation_.actual_size = 0;
 
+  // The inflated copy of a compressed model is only needed while it is loaded;
+  // load_model() inflates it again from flash.
+  this->release_decompressed_model_();
+
   // E3: reset runtime state (stats cache + load state). Config fields (model data,
   // size, CRC, input/audio config) are intentionally preserved by default: the
   // consumer reload path (meter_reader_tflite::reload_resources) calls
@@ -251,6 +325,9 @@ void TFLiteMicroHelper::unload_model(bool reset_config) {
 void TFLiteMicroHelper::reset_config() {
   ESP_LOGI(TAG, "Resetting model configuration to defaults");
 
+  this->release_decompressed_model_();
+  this->compressed_model_data_ = nullptr;
+  this->compressed_model_length_ = 0;
   this->model_data_ = nullptr;
   this->model_length_ = 0;
   this->tensor_arena_size_requested_ = 100 * 1024;

@@ -43,6 +43,7 @@ tflite_micro_helper_ns = cg.esphome_ns.namespace("tflite_micro_helper")
 TFLiteMicroHelper = tflite_micro_helper_ns.class_("TFLiteMicroHelper")
 
 CONF_MODEL_TYPE = "model_type"
+CONF_COMPRESSED = "compressed"
 CONF_TENSOR_ARENA_SIZE = "tensor_arena_size"
 
 CONF_INPUT_TYPE = "input_type"
@@ -282,6 +283,7 @@ PER_MODEL_SCHEMA = cv.Schema(
             {"image": "image", "audio": "audio"}, lower=True
         ),
         cv.Required(CONF_MODEL): MODEL_SOURCE_SCHEMA,
+        cv.Optional(CONF_COMPRESSED, default=False): cv.boolean,
         cv.GenerateID(CONF_RAW_DATA_ID): cv.declare_id(cg.uint8),
         cv.Optional(CONF_TENSOR_ARENA_SIZE): cv.All(
             datasize_to_bytes, cv.Range(min=8 * 1024, max=2000 * 1024)
@@ -400,9 +402,26 @@ async def to_code(config):
                     f"or choose a compatible model."
                 )
         var = cg.new_Pvariable(config[CONF_ID])
-        rhs = [HexInt(x) for x in model_data]
-        prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
-        cg.add(var.set_model(prog_arr, len(model_data)))
+        if config[CONF_COMPRESSED]:
+            # zlib stream (deflate + adler32), inflated on the device by the
+            # ROM tinfl decoder, so decompression costs no extra flash.
+            compressed_data = zlib.compress(model_data, 9)
+            print(
+                f"  Compressed model '{Path(model_path).name}': "
+                f"{len(model_data)} -> {len(compressed_data)} bytes "
+                f"({len(compressed_data) / len(model_data):.0%})"
+            )
+            rhs = [HexInt(x) for x in compressed_data]
+            prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
+            cg.add(
+                var.set_compressed_model(
+                    prog_arr, len(compressed_data), len(model_data)
+                )
+            )
+        else:
+            rhs = [HexInt(x) for x in model_data]
+            prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
+            cg.add(var.set_model(prog_arr, len(model_data)))
         # Per-instance CRC32 - MULTI_CONF safe, each TFLiteMicroHelper carries its own expected checksum
         crc32_val = zlib.crc32(model_data) & 0xFFFFFFFF
         cg.add(var.set_expected_crc32(crc32_val))

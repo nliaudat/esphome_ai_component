@@ -120,6 +120,23 @@ tflite_micro_helper:
       url: "https://example.com/models/meter_model.json"
 ```
 
+### Compressed Model Storage
+
+```yaml
+tflite_micro_helper:
+  - id: compressed_model
+    model_type: image
+    model: "digit_recognizer_v40_quantized_integer_quant_uint8.tflite"
+    compressed: true  # default: false
+```
+
+With `compressed: true` the model is stored in flash as a zlib stream (typically
+20-30% smaller for quantized models, e.g. 51.6 KB -> 40.0 KB for v40). `load_model()`
+inflates it with the decoder built into the ESP32 ROM, so decompression adds no
+code size. The inflated model stays in RAM (PSRAM when available) while it is
+loaded, because TFLite Micro reads it during inference; `unload_model()` frees it.
+Trade-off: flash space for model-sized RAM and a few milliseconds per load.
+
 ### Multiple Models
 
 ```yaml
