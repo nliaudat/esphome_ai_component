@@ -53,7 +53,6 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
-| **[micro_wake_word](./components/micro_wake_word)** | Local copy of the upstream `micro_wake_word` component. The wake word sample and build test now load [#23387](https://github.com/esphome/esphome/pull/23387) instead. |
 | **[camera](./components/camera)** | Local copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)), used by the build tests. See [camera_layer_next](./docs/camera_layer_next.rst). |
 
 ### ESPHome Components (upstream pull requests)
@@ -88,6 +87,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome) 
 | `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | Model loader and CRC32 verification |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | Debug logging for models |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | Model file reader |
+| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | Lock shared by every model invocation |
 | `tflite_micro_runtime` | [#21288](https://github.com/esphome/esphome/pull/21288), [#23267](https://github.com/esphome/esphome/pull/23267) | Runtime core, then results and `on_result` |
 
 #### TFLite model kinds
@@ -104,7 +104,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome) 
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
-| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387) | Change: multi-class and non-streaming audio models |
+| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387), [#23454](https://github.com/esphome/esphome/pull/23454) | Changes: multi-class and non-streaming audio models; shared invoke lock |
 
 ### Legacy
 
@@ -167,6 +167,8 @@ external_components:
   # PR 23267 is the PR 21288 runtime core plus its results layer.
   - source: github://pr#23267
     components: [tflite_micro_runtime]   # Required for meter_reader_tflite
+  - source: github://pr#23455
+    components: [tflite_invoke_lock]
 ```
 
 ### 2. Basic Configuration
@@ -336,6 +338,7 @@ The configurations at the repository root exercise the components together. The 
 | [config.yaml](./config.yaml) | `meter_reader_tflite` decoding through `camera_decoder` ([#22767](https://github.com/esphome/esphome/pull/22767)), with `tflite_camera` ([#23211](https://github.com/esphome/esphome/pull/23211)) running beside it. Needs `datacollector_api_key` in `secrets.yaml`. |
 | [config_analog_gauge_reader_test.yaml](./config_analog_gauge_reader_test.yaml) | `meter_reader_tflite` and the upstream `analog_gauge_reader` ([#22989](https://github.com/esphome/esphome/pull/22989)) |
 | [config_ssocr_test.yaml](./config_ssocr_test.yaml) | The upstream `ssocr_reader` ([#23000](https://github.com/esphome/esphome/pull/23000)) |
+| [config_microwakeword.yaml](./config_microwakeword.yaml) | Audio: wake word detection with `tflite_audio` ([#23115](https://github.com/esphome/esphome/pull/23115)) |
 
 The upstream readers do not take `value_validator` or `flash_light_controller`; use the `*_runner` readers when you need them.
 

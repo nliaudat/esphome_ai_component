@@ -65,3 +65,6 @@
 - source: github://pr#23267
   components: [tflite_micro_runtime]
   refresh: always
+- source: github://pr#23455
+  components: [tflite_invoke_lock]
+  refresh: always

@@ -17,8 +17,8 @@ post-processing. It supports two model types:
 The component is ``MULTI_CONF``: declare one entry per model and reference it by
 ID from a consumer such as ``meter_reader_tflite``.
 
-The runtime is split into eight cooperating components. Only
-``tflite_micro_runtime`` is configured by the user; the other seven are loaded
+The runtime is split into nine cooperating components. Only
+``tflite_micro_runtime`` is configured by the user; the other eight are loaded
 automatically:
 
 .. list-table::
@@ -32,6 +32,8 @@ automatically:
       - Model source resolution (local, ``github://``, ``http(s)://``), metadata parsing
     * - ``tflite_model_io``
       - Model file reader library
+    * - ``tflite_invoke_lock``
+      - Lock shared by every model invocation
     * - ``tflite_op_processor``
       - Operator table, resolver sizing, ESP-NN kernel registration
     * - ``tflite_memory_handler``
@@ -55,7 +57,7 @@ Requirements
 Installation
 ------------
 
-One ``source`` carries a single ref, so the eight components are listed one per
+One ``source`` carries a single ref, so the nine components are listed one per
 PR head while the series is unmerged. :pr:`23267` is the :pr:`21288` runtime core
 plus its results layer (``on_result``), so it supplies ``tflite_micro_runtime``:
 
@@ -78,8 +80,10 @@ plus its results layer (``on_result``), so it supplies ``tflite_micro_runtime``:
         components: [tflite_model_io]
       - source: github://pr#23267
         components: [tflite_micro_runtime]
+      - source: github://pr#23455
+        components: [tflite_invoke_lock]
 
-``tflite_micro_runtime`` auto-loads the other seven, so none of these entries is
+``tflite_micro_runtime`` auto-loads the other eight, so none of these entries is
 needed once the components ship inside ESPHome.
 
 Configuration

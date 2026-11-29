@@ -849,8 +849,8 @@ enables the grouped test runner to merge common configs.
 **Split TFLite components in fixtures (as of the split-series migration):**
 - `common.yaml` declares the model ONCE in a `tflite_micro_runtime:` entry and
   `meter_reader_tflite: model: <runtime_id>` references it by ID.
-- The eight split components are fetched from their PR heads (`github://pr#21282`
-  … `github://pr#21287`, `pr#23037` for `tflite_model_io` and `pr#23267` for
+- The nine split components are fetched from their PR heads (`github://pr#21282`
+  … `github://pr#21287`, `pr#23037` for `tflite_model_io`, `pr#23455` for `tflite_invoke_lock` and `pr#23267` for
   `tflite_micro_runtime`, which is the `#21288` core plus its results layer; one
   `source` per ref) and the project components from `../../../components`
   (`type: local`).

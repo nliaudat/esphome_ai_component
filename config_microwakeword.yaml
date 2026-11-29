@@ -1,23 +1,14 @@
-# Minimal micro_wake_word config using the component of esphome/esphome#23387
-# (multi-class and non-streaming audio models), loaded from the PR head.
+# Audio test: wake word detection with tflite_audio (esphome/esphome#23115) on top
+# of tflite_micro_runtime, loaded from the PR heads.
 #
 # This demonstrates:
-#   1. Wake word models declared under micro_wake_word.models (model name, local
-#      .json manifest, github:// or http(s):// URL)
-#   2. Models fetched from the micro-wake-word-models repository
-#   3. The VAD model auto-loaded with defaults
+#   1. A streaming wake word model (int8 [1, slices, 40] input, uint8 [1, 1]
+#      output), here the official okay_nabu model
+#   2. Audio capture, spectrogram features and the sliding window detection
+#   3. tflite_audio.start / tflite_audio.stop: nothing listens until it is started
+#   4. The shared invoke lock (esphome/esphome#23455) taken by the runtime
 #
-# micro_wake_word handles:
-#   - Model fetching, PROGMEM generation and dynamic op resolver registration
-#   - ESP-IDF components (esp-tflite-micro 1.4.1, esp-nn 1.5.0,
-#     esp-micro-speech-features)
-#   - Audio frontend (spectrogram), FreeRTOS inference task
-#   - Strided streaming inference, sliding window detection
-#   - VAD gating, enable/disable persistence
-#   - Wake word detection events & automations
-#
-# The legacy tflite_micro_helper component was removed: this component no longer
-# needs it, and image models use tflite_micro_runtime instead.
+# The component has not run on a device yet (see the pull request).
 
 substitutions:
   name: microwakeword-test
@@ -42,33 +33,27 @@ substitutions:
 
 logger:
 
-external_components:
-  - source: github://pr#23387
-    components: [micro_wake_word]
-    refresh: always
+# The runtime and its sub-components; tflite_audio is added under `packages:`.
+external_components: !include tflite_external_components.yaml
 
-# Wake word detection. `model: okay_nabu` resolves to the official manifest at
-# https://github.com/esphome/micro-wake-word-models/raw/main/models/v2/.
-micro_wake_word:
-  id: ${id_prefix}_wake_word
-  models:
-    - model: okay_nabu
-      probability_cutoff: 0.7
-      sliding_window_size: 10
-    # Other audio classifiers with the same spectrogram front end. Replace the
-    # manifest with your own model; neither option applies to the VAD model.
-    # - model: "models/glass_break.json"
-    #   output_index: 1         # class to detect in a [1, classes] output
-    #   inference_interval: 10  # only for a model without internal state: slide
-    #                           # the input window and run every 10 feature slices
-  on_wake_word_detected:
-    then:
-      - lambda: |-
-          ESP_LOGD("wake_word", "Detected: %s", wake_word.c_str());
-      - micro_wake_word.stop:
-          id: ${id_prefix}_wake_word
-  stop_after_detection: true
-  # VAD model auto-loaded with defaults (vad model from micro-wake-word-models)
+# The settings are those of the model's official manifest (okay_nabu.json).
+tflite_audio:
+  - id: ${id_prefix}_wake_word
+    model: "github://esphome/micro-wake-word-models/models/v2/okay_nabu.tflite@main"
+    microphone: ${id_prefix}_mic
+    wake_word: "Okay Nabu"
+    probability_cutoff: 97%
+    sliding_window_size: 5
+    features_step_size: 10
+    stop_after_detection: false
+    on_detection:
+      - logger.log:
+          format: "Detected %s"
+          args: [wake_word.c_str()]
+
+esphome:
+  on_boot:
+    - tflite_audio.start: ${id_prefix}_wake_word
 
 # Microphone reference (replace with your actual microphone pinout)
 i2s_audio:
@@ -85,6 +70,12 @@ microphone:
     adc_type: external
 
 packages:
+  # The audio component, fetched from the PR head until it is merged
+  - external_components:
+      - source: github://pr#23115
+        components: [tflite_audio]
+        refresh: always
+
   # Board Configuration (Mutually Exclusive)
   - !include boards/board_freenove_esp32-s3-n8r8.yaml
   # - !include boards/board_Seeed_Studio_XIAO_ESP32-S3_sense.yaml

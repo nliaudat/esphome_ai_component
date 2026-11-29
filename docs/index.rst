@@ -30,9 +30,9 @@ Installation
 
 Requires ESPHome **2026.11** or later.
 
-The TFLite stack is split into eight components that are still shipped as
+The TFLite stack is split into nine components that are still shipped as
 upstream PR heads, so each one needs its own ``source`` entry. The runtime
-auto-loads the other seven.
+auto-loads the other eight.
 
 .. code-block:: yaml
 
@@ -66,6 +66,8 @@ auto-loads the other seven.
       # PR 23267 is the PR 21288 runtime core plus its results layer
       - source: github://pr#23267
         components: [tflite_micro_runtime]
+      - source: github://pr#23455
+        components: [tflite_invoke_lock]
 
 The repository's root test configurations also load the upstream camera
 components from their PR heads: ``config.yaml`` uses ``camera_decoder``

@@ -35,6 +35,9 @@ external_components:
   - source: github://pr#23267
     components: [tflite_micro_runtime]
     refresh: 1d
+  - source: github://pr#23455
+    components: [tflite_invoke_lock]
+    refresh: 1d
   - source: github://pr#23037
     components: [tflite_model_io]
     refresh: 1d
