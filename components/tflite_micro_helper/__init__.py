@@ -43,6 +43,7 @@ tflite_micro_helper_ns = cg.esphome_ns.namespace("tflite_micro_helper")
 TFLiteMicroHelper = tflite_micro_helper_ns.class_("TFLiteMicroHelper")
 
 CONF_MODEL_TYPE = "model_type"
+CONF_COMPRESSED = "compressed"
 CONF_TENSOR_ARENA_SIZE = "tensor_arena_size"
 
 CONF_INPUT_TYPE = "input_type"
@@ -282,6 +283,7 @@ PER_MODEL_SCHEMA = cv.Schema(
             {"image": "image", "audio": "audio"}, lower=True
         ),
         cv.Required(CONF_MODEL): MODEL_SOURCE_SCHEMA,
+        cv.Optional(CONF_COMPRESSED, default=False): cv.boolean,
         cv.GenerateID(CONF_RAW_DATA_ID): cv.declare_id(cg.uint8),
         cv.Optional(CONF_TENSOR_ARENA_SIZE): cv.All(
             datasize_to_bytes, cv.Range(min=8 * 1024, max=2000 * 1024)
@@ -320,8 +322,18 @@ PER_MODEL_SCHEMA = cv.Schema(
     }
 )
 
+
+def _validate_compressed(config):
+    """micro_wake_word embeds the audio model file itself, uncompressed."""
+    if config[CONF_COMPRESSED] and config[CONF_MODEL_TYPE] == "audio":
+        raise cv.Invalid(
+            "compressed is not supported for audio models yet", path=[CONF_COMPRESSED]
+        )
+    return config
+
+
 MULTI_CONF = True
-CONFIG_SCHEMA = cv.All(PER_MODEL_SCHEMA, cv.only_on_esp32)
+CONFIG_SCHEMA = cv.All(PER_MODEL_SCHEMA, _validate_compressed, cv.only_on_esp32)
 
 DEPENDENCIES = (
     ["esp32"]
@@ -400,9 +412,32 @@ async def to_code(config):
                     f"or choose a compatible model."
                 )
         var = cg.new_Pvariable(config[CONF_ID])
-        rhs = [HexInt(x) for x in model_data]
-        prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
-        cg.add(var.set_model(prog_arr, len(model_data)))
+        if config[CONF_COMPRESSED]:
+            # zlib stream (deflate + adler32), inflated on the device by the
+            # ROM tinfl decoder, so decompression costs no extra flash.
+            compressed_data = zlib.compress(model_data, 9)
+            print(
+                f"  Compressed model '{Path(model_path).name}': "
+                f"{len(model_data)} -> {len(compressed_data)} bytes "
+                f"({len(compressed_data) / len(model_data):.0%})"
+            )
+            rhs = [HexInt(x) for x in compressed_data]
+            prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
+            cg.add(
+                var.set_compressed_model(
+                    prog_arr, len(compressed_data), len(model_data)
+                )
+            )
+        else:
+            # TFLM reads the model through a cast, so align it to 16 bytes
+            raw_id = config[CONF_RAW_DATA_ID]
+            rhs = cg.safe_exp([HexInt(x) for x in model_data])
+            cg.add_global(
+                cg.RawExpression(
+                    f"alignas(16) static const uint8_t {raw_id}[] PROGMEM = {rhs}"
+                )
+            )
+            cg.add(var.set_model(cg.RawExpression(str(raw_id)), len(model_data)))
         # Per-instance CRC32 - MULTI_CONF safe, each TFLiteMicroHelper carries its own expected checksum
         crc32_val = zlib.crc32(model_data) & 0xFFFFFFFF
         cg.add(var.set_expected_crc32(crc32_val))

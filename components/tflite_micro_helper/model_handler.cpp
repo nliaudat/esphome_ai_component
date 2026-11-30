@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include <cmath>
 #include <esp_heap_caps.h>
+#include <esp_memory_utils.h>
 #include <vector>
 #include <algorithm>
 #include <limits>
@@ -90,13 +91,13 @@ bool ModelHandler::load_model_with_arena(const uint8_t *model_data, size_t model
 
   this->config_ = config;
 
-  // For PROGMEM data, we need to handle it specially
-  ESP_LOGI(TAG, "Loading model from PROGMEM (%zu bytes)", model_size);
+  const char *location = esp_ptr_external_ram(model_data) ? "PSRAM" : esp_ptr_internal(model_data) ? "RAM" : "flash";
+  ESP_LOGI(TAG, "Loading model from %s (%zu bytes)", location, model_size);
 
   this->tflite_model_ = tflite::GetModel(model_data);
 
-  // Note: If GetModel fails with PROGMEM data, the model may need to be
-  // copied to RAM first. This is rare -- most PROGMEM data works with GetModel.
+  // Note: If GetModel fails with flash-resident data, the model may need to be
+  // copied to RAM first. This is rare -- most flash data works with GetModel.
   // If you encounter issues, ensure the model data is properly aligned.
 
   if (this->tflite_model_ == nullptr) {

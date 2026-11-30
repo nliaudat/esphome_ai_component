@@ -71,6 +71,9 @@ class TFLiteMicroHelper {
   void set_model_type(const std::string &t) { this->model_type_ = t; }
   void set_tensor_arena_size(size_t size);
   void set_model(const uint8_t *model_data, size_t model_size);
+  /// @brief Set a zlib-compressed model. It is inflated into RAM (PSRAM if
+  /// available) by load_model() and freed again by unload_model().
+  void set_compressed_model(const uint8_t *compressed_data, size_t compressed_size, size_t model_size);
   void set_output_processing(const std::string &p) { this->output_processing_ = p; }
   void set_scale_factor(float f) { this->scale_factor_ = f; }
   void set_debug(bool d) {
@@ -170,9 +173,14 @@ class TFLiteMicroHelper {
   bool invert_{false};
   bool debug_{false};
 
-  // Model data (set via set_model)
+  // Model data (set via set_model, or inflated from the compressed model)
   const uint8_t *model_data_{nullptr};
   size_t model_length_{0};
+
+  // Compressed model (set via set_compressed_model) and its inflated copy
+  const uint8_t *compressed_model_data_{nullptr};
+  size_t compressed_model_length_{0};
+  std::unique_ptr<uint8_t[], MemoryManager::AllocationResult::HeapCapsDeleter> decompressed_model_;
   size_t tensor_arena_size_requested_{100 * 1024};
 
   // Image model config
@@ -201,6 +209,8 @@ class TFLiteMicroHelper {
 
   // Internals
   bool allocate_tensor_arena_();
+  bool decompress_model_();
+  void release_decompressed_model_();
   ModelConfig build_config_();
   bool validate_input_tensor_(const uint8_t *src_data, size_t src_size) const;
 };
