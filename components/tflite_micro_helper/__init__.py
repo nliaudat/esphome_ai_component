@@ -41,9 +41,13 @@ DOMAIN = "tflite_micro_helper"
 
 tflite_micro_helper_ns = cg.esphome_ns.namespace("tflite_micro_helper")
 TFLiteMicroHelper = tflite_micro_helper_ns.class_("TFLiteMicroHelper")
+# Declared here (IDs are matched by class name) so that sd_mmc_card stays an
+# optional dependency: it is only needed when a model uses the sdcard source.
+SdMmc = cg.esphome_ns.namespace("sd_mmc_card").class_("SdMmc", cg.Component)
 
 CONF_MODEL_TYPE = "model_type"
 CONF_COMPRESSED = "compressed"
+CONF_SD_MMC_CARD_ID = "sd_mmc_card_id"
 CONF_TENSOR_ARENA_SIZE = "tensor_arena_size"
 
 CONF_INPUT_TYPE = "input_type"
@@ -61,6 +65,8 @@ CONF_FEATURES_STEP_SIZE = "features_step_size"
 CONF_FEATURE_COUNT = "feature_count"
 
 TYPE_HTTP = "http"
+TYPE_SDCARD = "sdcard"
+SDCARD_PREFIX = "sdcard://"
 
 
 def datasize_to_bytes(value):
@@ -185,7 +191,8 @@ def _validate_source_shorthand(value):
             raise cv.Invalid(f"Could not resolve github:// model: {value}") from e
     raise cv.Invalid(
         f"Cannot resolve model source: '{value}'. "
-        f"Use a local .tflite path, github:// URL, or http(s):// URL."
+        f"Use a local .tflite path, github:// URL, http(s):// URL, or "
+        f"{SDCARD_PREFIX}<sd_mmc_card id>/<path>."
     )
 
 
@@ -264,17 +271,78 @@ HTTP_SCHEMA = cv.All({cv.Required(CONF_URL): cv.url}, _process_http_source)
 
 LOCAL_SCHEMA = cv.Schema({cv.Required(CONF_PATH): cv.All(cv.file_, cv.string)})
 
-MODEL_SOURCE_SCHEMA = cv.Any(
-    _validate_source_shorthand,
-    cv.typed_schema(
+
+def _validate_sdcard_path(value):
+    value = cv.string_strict(value)
+    if not value.startswith("/"):
+        value = f"/{value}"
+    if value.endswith("/"):
+        raise cv.Invalid(f"SD card model path must be a file, got '{value}'")
+    return value
+
+
+def _default_sdcard_build_file(config):
+    """The firmware embeds the model's size and CRC32, so the same model file must
+    be available at build time. By default it is looked up at the card path,
+    relative to the configuration directory."""
+    if CONF_FILE not in config:
+        try:
+            config[CONF_FILE] = cv.file_(config[CONF_PATH].lstrip("/"))
+        except cv.Invalid as e:
+            raise cv.Invalid(
+                f"The model file '{config[CONF_PATH].lstrip('/')}' must exist next to the "
+                f"configuration: the build needs it for the CRC32, size and operator "
+                f"checks. Copy it there, or use the long form and set 'file:' to its "
+                f"location on the build machine."
+            ) from e
+    return config
+
+
+SDCARD_SCHEMA = cv.All(
+    cv.Schema(
         {
-            TYPE_GIT: GIT_SCHEMA,
-            TYPE_LOCAL: LOCAL_SCHEMA,
-            TYPE_HTTP: HTTP_SCHEMA,
+            cv.Required(CONF_SD_MMC_CARD_ID): cv.use_id(SdMmc),
+            cv.Required(CONF_PATH): _validate_sdcard_path,
+            cv.Optional(CONF_FILE): cv.All(cv.file_, cv.string),
         }
     ),
-    msg="Not a valid model path, github:// shorthand, or http(s):// URL",
+    _default_sdcard_build_file,
 )
+
+_TYPED_MODEL_SOURCE_SCHEMA = cv.typed_schema(
+    {
+        TYPE_GIT: GIT_SCHEMA,
+        TYPE_LOCAL: LOCAL_SCHEMA,
+        TYPE_HTTP: HTTP_SCHEMA,
+        TYPE_SDCARD: SDCARD_SCHEMA,
+    }
+)
+
+_MODEL_SOURCE_ANY_SCHEMA = cv.Any(
+    _validate_source_shorthand,
+    _TYPED_MODEL_SOURCE_SCHEMA,
+    msg="Not a valid model path, github:// shorthand, http(s):// URL, or sdcard:// path",
+)
+
+
+def MODEL_SOURCE_SCHEMA(value):
+    # sdcard:// is handled outside cv.Any so that its specific errors (e.g. the
+    # missing build-time copy of the model) are not replaced by the generic message.
+    if isinstance(value, str) and value.startswith(SDCARD_PREFIX):
+        card_id, _, card_path = value[len(SDCARD_PREFIX) :].partition("/")
+        if not card_id or not card_path:
+            raise cv.Invalid(
+                f"Invalid SD card model source: '{value}'. "
+                f"Use {SDCARD_PREFIX}<sd_mmc_card id>/<path on the card>"
+            )
+        return _TYPED_MODEL_SOURCE_SCHEMA(
+            {
+                CONF_TYPE: TYPE_SDCARD,
+                CONF_SD_MMC_CARD_ID: card_id,
+                CONF_PATH: f"/{card_path}",
+            }
+        )
+    return _MODEL_SOURCE_ANY_SCHEMA(value)
 
 PER_MODEL_SCHEMA = cv.Schema(
     {
@@ -322,12 +390,26 @@ PER_MODEL_SCHEMA = cv.Schema(
     }
 )
 
+def _is_sdcard_model(config):
+    model = config[CONF_MODEL]
+    return isinstance(model, dict) and model.get(CONF_TYPE) == TYPE_SDCARD
 
 def _validate_compressed(config):
-    """micro_wake_word embeds the audio model file itself, uncompressed."""
+    """micro_wake_word embeds the audio model file itself, uncompressed and in flash."""
+    if config[CONF_MODEL_TYPE] == "audio" and _is_sdcard_model(config):
+        raise cv.Invalid(
+            "SD card model sources are not supported for audio models yet: "
+            "micro_wake_word embeds the model in flash",
+            path=[CONF_MODEL],
+        )
     if config[CONF_COMPRESSED] and config[CONF_MODEL_TYPE] == "audio":
         raise cv.Invalid(
             "compressed is not supported for audio models yet", path=[CONF_COMPRESSED]
+        )
+    if config[CONF_COMPRESSED] and _is_sdcard_model(config):
+        raise cv.Invalid(
+            f"'{CONF_COMPRESSED}' only applies to models stored in flash, "
+            f"not to models loaded from an SD card"
         )
     return config
 
@@ -353,6 +435,9 @@ def resolve_model_source(entry_config):
         return _load_git_file(model_spec)
     if source_type == "http":
         return _load_http_file(model_spec)
+    if source_type == TYPE_SDCARD:
+        # The model is read from the card at runtime; the build uses the local copy.
+        return _load_local_file(model_spec[CONF_FILE])
     raise cv.Invalid(f"Unknown model source type: {source_type}")
 
 
@@ -412,7 +497,20 @@ async def to_code(config):
                     f"or choose a compatible model."
                 )
         var = cg.new_Pvariable(config[CONF_ID])
-        if config[CONF_COMPRESSED]:
+        if _is_sdcard_model(config):
+            # Only the path is compiled in; size and CRC32 come from the build copy.
+            model_spec = config[CONF_MODEL]
+            cg.add_define("USE_TFLITE_MODEL_SDCARD")
+            card = await cg.get_variable(model_spec[CONF_SD_MMC_CARD_ID])
+            print(
+                f"  Model '{Path(model_path).name}' will be loaded from SD card "
+                f"'{model_spec[CONF_SD_MMC_CARD_ID]}' at {model_spec[CONF_PATH]} "
+                f"({len(model_data)} bytes not stored in flash)"
+            )
+            cg.add(
+                var.set_sdcard_model(card, model_spec[CONF_PATH], len(model_data))
+            )
+        elif config[CONF_COMPRESSED]:
             # zlib stream (deflate + adler32), inflated on the device by the
             # ROM tinfl decoder, so decompression costs no extra flash.
             compressed_data = zlib.compress(model_data, 9)

@@ -2,6 +2,9 @@
 #include "esphome/core/application.h"
 #include <cstdlib>
 #include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
 #include <esp_heap_caps.h>
 #include "miniz.h"  // ROM inflate (tinfl), available on all ESP32 variants
 
@@ -9,51 +12,90 @@ namespace esphome::tflite_micro_helper {
 
 static const char *const TAG = "tflite_micro_helper";
 
+#ifdef USE_TFLITE_MODEL_SDCARD
+// Where sd_mmc_card mounts the card: MOUNT_POINT in its ESP-IDF backend and the
+// SD_MMC.begin() default in its Arduino backend.
+static const char *const SD_CARD_MOUNT_POINT = "/sdcard";
+#endif
+
 void TFLiteMicroHelper::set_tensor_arena_size(size_t size) { this->tensor_arena_size_requested_ = size; }
 
-void TFLiteMicroHelper::set_model(const uint8_t *model_data, size_t model_size) {
-  this->release_decompressed_model_();
+void TFLiteMicroHelper::clear_model_source_() {
+  this->release_model_buffer_();
   this->compressed_model_data_ = nullptr;
   this->compressed_model_length_ = 0;
+#ifdef USE_TFLITE_MODEL_SDCARD
+  this->sd_card_ = nullptr;
+  this->sd_card_path_.clear();
+#endif
+  this->model_data_ = nullptr;
+  this->model_length_ = 0;
+}
+
+void TFLiteMicroHelper::set_model(const uint8_t *model_data, size_t model_size) {
+  this->clear_model_source_();
   this->model_data_ = model_data;
   this->model_length_ = model_size;
 }
 
 void TFLiteMicroHelper::set_compressed_model(const uint8_t *compressed_data, size_t compressed_size,
                                              size_t model_size) {
-  this->release_decompressed_model_();
+  this->clear_model_source_();
   this->compressed_model_data_ = compressed_data;
   this->compressed_model_length_ = compressed_size;
-  this->model_data_ = nullptr;
   this->model_length_ = model_size;
 }
 
-void TFLiteMicroHelper::release_decompressed_model_() {
-  if (this->decompressed_model_ == nullptr)
+#ifdef USE_TFLITE_MODEL_SDCARD
+void TFLiteMicroHelper::set_sdcard_model(sd_mmc_card::SdMmc *card, const std::string &path, size_t model_size) {
+  this->clear_model_source_();
+  this->sd_card_ = card;
+  this->sd_card_path_ = path;
+  this->model_length_ = model_size;
+}
+#endif
+
+bool TFLiteMicroHelper::needs_model_buffer_() const {
+#ifdef USE_TFLITE_MODEL_SDCARD
+  if (this->sd_card_ != nullptr)
+    return true;
+#endif
+  return this->compressed_model_data_ != nullptr;
+}
+
+void TFLiteMicroHelper::release_model_buffer_() {
+  if (this->model_buffer_ == nullptr)
     return;
-  this->decompressed_model_.reset();
+  this->model_buffer_.reset();
   this->model_data_ = nullptr;
+}
+
+uint8_t *TFLiteMicroHelper::allocate_model_buffer_() {
+  // The flatbuffer must stay resident while the model is loaded, so put it in
+  // PSRAM when available. TFLM expects 16-byte aligned model data.
+  uint32_t caps = MemoryManager::has_psram() ? (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : MALLOC_CAP_8BIT;
+  auto *buffer = static_cast<uint8_t *>(heap_caps_aligned_alloc(16, this->model_length_, caps));
+  if (buffer == nullptr) {
+    ESP_LOGE(TAG, "Failed to allocate %zu bytes for the model", this->model_length_);
+    return nullptr;
+  }
+  this->model_buffer_.reset(buffer);
+  return buffer;
 }
 
 bool TFLiteMicroHelper::decompress_model_() {
   const size_t model_size = this->model_length_;
   ESP_LOGI(TAG, "Decompressing model: %zu -> %zu bytes", this->compressed_model_length_, model_size);
 
-  // The flatbuffer must stay resident while the model is loaded, so put it in
-  // PSRAM when available. TFLM expects 16-byte aligned model data.
-  uint32_t caps = MemoryManager::has_psram() ? (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) : MALLOC_CAP_8BIT;
-  auto *buffer = static_cast<uint8_t *>(heap_caps_aligned_alloc(16, model_size, caps));
-  if (buffer == nullptr) {
-    ESP_LOGE(TAG, "Failed to allocate %zu bytes for the decompressed model", model_size);
+  uint8_t *buffer = this->allocate_model_buffer_();
+  if (buffer == nullptr)
     return false;
-  }
-  this->decompressed_model_.reset(buffer);
 
   // The decompressor state is ~11 KB: keep it off the task stack.
   auto *inflator = static_cast<tinfl_decompressor *>(heap_caps_malloc(sizeof(tinfl_decompressor), MALLOC_CAP_8BIT));
   if (inflator == nullptr) {
     ESP_LOGE(TAG, "Failed to allocate %zu bytes for the decompressor", sizeof(tinfl_decompressor));
-    this->decompressed_model_.reset();
+    this->model_buffer_.reset();
     return false;
   }
   tinfl_init(inflator);
@@ -68,7 +110,7 @@ bool TFLiteMicroHelper::decompress_model_() {
   if (status != TINFL_STATUS_DONE || out_size != model_size) {
     ESP_LOGE(TAG, "Model decompression failed (status %d, %zu of %zu bytes)", static_cast<int>(status), out_size,
              model_size);
-    this->decompressed_model_.reset();
+    this->model_buffer_.reset();
     return false;
   }
 
@@ -76,6 +118,57 @@ bool TFLiteMicroHelper::decompress_model_() {
   ESP_LOGI(TAG, "Model decompressed in %u ms", static_cast<unsigned>(millis() - start));
   return true;
 }
+
+#ifdef USE_TFLITE_MODEL_SDCARD
+bool TFLiteMicroHelper::read_model_from_sdcard_() {
+  const char *path = this->sd_card_path_.c_str();
+  const size_t model_size = this->model_length_;
+  ESP_LOGI(TAG, "Reading model from SD card: %s (%zu bytes)", path, model_size);
+
+  // file_size() returns (size_t) -1 when the file is missing. The expected size
+  // comes from the build: a different file would fail the CRC check anyway, but
+  // this gives a clearer error and avoids reading an arbitrarily large file.
+  size_t file_size = this->sd_card_->file_size(path);
+  if (file_size == static_cast<size_t>(-1)) {
+    ESP_LOGE(TAG, "Model file not found on SD card: %s", path);
+    return false;
+  }
+  if (file_size != model_size) {
+    ESP_LOGE(TAG, "Model file %s is %zu bytes, the firmware was built for %zu bytes -- copy the matching model file",
+             path, file_size, model_size);
+    return false;
+  }
+
+  uint32_t start = millis();
+  uint8_t *buffer = this->allocate_model_buffer_();
+  if (buffer == nullptr)
+    return false;
+
+  // SdMmc::read_file() returns a std::vector, which would need a second
+  // model-sized copy (it is not 16-byte aligned). Read the file straight into
+  // the aligned buffer through the VFS mount of sd_mmc_card instead.
+  std::string full_path = std::string(SD_CARD_MOUNT_POINT) + this->sd_card_path_;
+  FILE *file = fopen(full_path.c_str(), "rb");
+  if (file == nullptr) {
+    ESP_LOGE(TAG, "Failed to open model file %s: %s", full_path.c_str(), strerror(errno));
+    this->model_buffer_.reset();
+    return false;
+  }
+  size_t len = fread(buffer, 1, model_size, file);
+  int read_errno = ferror(file) != 0 ? errno : 0;  // before fclose(), which may change errno
+  fclose(file);
+  if (len != model_size) {
+    ESP_LOGE(TAG, "Failed to read model file %s (%zu of %zu bytes): %s", path, len, model_size,
+             read_errno != 0 ? strerror(read_errno) : "unexpected end of file");
+    this->model_buffer_.reset();
+    return false;
+  }
+
+  this->model_data_ = buffer;
+  ESP_LOGI(TAG, "Model read from SD card in %u ms", static_cast<unsigned>(millis() - start));
+  return true;
+}
+#endif
 
 bool TFLiteMicroHelper::allocate_tensor_arena_() {
   ESP_LOGI(TAG, "Allocating tensor arena: %zu bytes", this->tensor_arena_size_requested_);
@@ -196,12 +289,22 @@ bool TFLiteMicroHelper::load_model() {
   LoadStats stats;
   stats.load_start_ms = millis();
 
-  if (this->compressed_model_data_ != nullptr && this->decompressed_model_ == nullptr &&
-      !this->decompress_model_()) {
-    stats.total_load_time_ms = millis() - stats.load_start_ms;
-    this->last_load_stats_ = stats;
-    this->state_.store(LoadState::UNLOADED);
-    return false;
+  if (this->needs_model_buffer_() && this->model_buffer_ == nullptr) {
+    bool ok;
+#ifdef USE_TFLITE_MODEL_SDCARD
+    if (this->sd_card_ != nullptr) {
+      ok = this->read_model_from_sdcard_();
+    } else
+#endif
+    {
+      ok = this->decompress_model_();
+    }
+    if (!ok) {
+      stats.total_load_time_ms = millis() - stats.load_start_ms;
+      this->last_load_stats_ = stats;
+      this->state_.store(LoadState::UNLOADED);
+      return false;
+    }
   }
 
   if (this->model_data_ == nullptr || this->model_length_ == 0) {
@@ -214,8 +317,8 @@ bool TFLiteMicroHelper::load_model() {
 
   if (!this->model_handler_.verify_model_crc(this->model_data_, this->model_length_, this->expected_crc32_)) {
     ESP_LOGE(TAG, "Model CRC32 verification failed");
-    // Also drops a bad inflated copy, so the next attempt inflates it again.
-    this->release_decompressed_model_();
+    // Also drops a bad RAM copy, so the next attempt inflates or reads it again.
+    this->release_model_buffer_();
     stats.total_load_time_ms = millis() - stats.load_start_ms;
     this->last_load_stats_ = stats;
     this->state_.store(LoadState::UNLOADED);
@@ -242,7 +345,7 @@ bool TFLiteMicroHelper::load_model() {
 
   uint32_t arena_alloc_start = millis();
   if (!this->allocate_tensor_arena_()) {
-    this->release_decompressed_model_();
+    this->release_model_buffer_();
     stats.arena_alloc_time_ms = millis() - arena_alloc_start;
     stats.total_load_time_ms = millis() - stats.load_start_ms;
     this->last_load_stats_ = stats;
@@ -260,7 +363,7 @@ bool TFLiteMicroHelper::load_model() {
     this->tensor_arena_allocation_.data.reset();
     this->tensor_arena_allocation_.actual_size = 0;
     // After unload(), which destroys the interpreter reading the model.
-    this->release_decompressed_model_();
+    this->release_model_buffer_();
     stats.total_load_time_ms = millis() - stats.load_start_ms;
     this->last_load_stats_ = stats;
     this->state_.store(LoadState::UNLOADED);
@@ -301,9 +404,9 @@ void TFLiteMicroHelper::unload_model(bool reset_config) {
   this->tensor_arena_allocation_.data.reset();
   this->tensor_arena_allocation_.actual_size = 0;
 
-  // The inflated copy of a compressed model is only needed while it is loaded;
-  // load_model() inflates it again from flash.
-  this->release_decompressed_model_();
+  // The RAM copy of a compressed or SD card model is only needed while it is
+  // loaded; load_model() inflates or reads it again.
+  this->release_model_buffer_();
 
   // E3: reset runtime state (stats cache + load state). Config fields (model data,
   // size, CRC, input/audio config) are intentionally preserved by default: the
@@ -330,11 +433,7 @@ void TFLiteMicroHelper::unload_model(bool reset_config) {
 void TFLiteMicroHelper::reset_config() {
   ESP_LOGI(TAG, "Resetting model configuration to defaults");
 
-  this->release_decompressed_model_();
-  this->compressed_model_data_ = nullptr;
-  this->compressed_model_length_ = 0;
-  this->model_data_ = nullptr;
-  this->model_length_ = 0;
+  this->clear_model_source_();
   this->tensor_arena_size_requested_ = 100 * 1024;
   this->expected_crc32_ = 0;
 
