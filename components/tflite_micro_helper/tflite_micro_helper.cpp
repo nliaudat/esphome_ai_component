@@ -214,6 +214,8 @@ bool TFLiteMicroHelper::load_model() {
 
   if (!this->model_handler_.verify_model_crc(this->model_data_, this->model_length_, this->expected_crc32_)) {
     ESP_LOGE(TAG, "Model CRC32 verification failed");
+    // Also drops a bad inflated copy, so the next attempt inflates it again.
+    this->release_decompressed_model_();
     stats.total_load_time_ms = millis() - stats.load_start_ms;
     this->last_load_stats_ = stats;
     this->state_.store(LoadState::UNLOADED);
@@ -240,6 +242,7 @@ bool TFLiteMicroHelper::load_model() {
 
   uint32_t arena_alloc_start = millis();
   if (!this->allocate_tensor_arena_()) {
+    this->release_decompressed_model_();
     stats.arena_alloc_time_ms = millis() - arena_alloc_start;
     stats.total_load_time_ms = millis() - stats.load_start_ms;
     this->last_load_stats_ = stats;
@@ -256,6 +259,8 @@ bool TFLiteMicroHelper::load_model() {
     this->model_handler_.unload();
     this->tensor_arena_allocation_.data.reset();
     this->tensor_arena_allocation_.actual_size = 0;
+    // After unload(), which destroys the interpreter reading the model.
+    this->release_decompressed_model_();
     stats.total_load_time_ms = millis() - stats.load_start_ms;
     this->last_load_stats_ = stats;
     this->state_.store(LoadState::UNLOADED);

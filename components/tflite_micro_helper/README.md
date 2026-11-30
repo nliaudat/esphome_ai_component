@@ -137,6 +137,9 @@ code size. The inflated model stays in RAM (PSRAM when available) while it is
 loaded, because TFLite Micro reads it during inference; `unload_model()` frees it.
 Trade-off: flash space for model-sized RAM and a few milliseconds per load.
 
+`compressed` is for image models only. It is rejected with `model_type: audio`,
+because `micro_wake_word` embeds the model file itself, uncompressed.
+
 ### Multiple Models
 
 ```yaml

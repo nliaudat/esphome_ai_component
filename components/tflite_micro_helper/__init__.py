@@ -322,8 +322,18 @@ PER_MODEL_SCHEMA = cv.Schema(
     }
 )
 
+
+def _validate_compressed(config):
+    """micro_wake_word embeds the audio model file itself, uncompressed."""
+    if config[CONF_COMPRESSED] and config[CONF_MODEL_TYPE] == "audio":
+        raise cv.Invalid(
+            "compressed is not supported for audio models yet", path=[CONF_COMPRESSED]
+        )
+    return config
+
+
 MULTI_CONF = True
-CONFIG_SCHEMA = cv.All(PER_MODEL_SCHEMA, cv.only_on_esp32)
+CONFIG_SCHEMA = cv.All(PER_MODEL_SCHEMA, _validate_compressed, cv.only_on_esp32)
 
 DEPENDENCIES = (
     ["esp32"]
@@ -419,9 +429,15 @@ async def to_code(config):
                 )
             )
         else:
-            rhs = [HexInt(x) for x in model_data]
-            prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
-            cg.add(var.set_model(prog_arr, len(model_data)))
+            # TFLM reads the model through a cast, so align it to 16 bytes
+            raw_id = config[CONF_RAW_DATA_ID]
+            rhs = cg.safe_exp([HexInt(x) for x in model_data])
+            cg.add_global(
+                cg.RawExpression(
+                    f"alignas(16) static const uint8_t {raw_id}[] PROGMEM = {rhs}"
+                )
+            )
+            cg.add(var.set_model(cg.RawExpression(str(raw_id)), len(model_data)))
         # Per-instance CRC32 - MULTI_CONF safe, each TFLiteMicroHelper carries its own expected checksum
         crc32_val = zlib.crc32(model_data) & 0xFFFFFFFF
         cg.add(var.set_expected_crc32(crc32_val))
