@@ -41,9 +41,6 @@ DOMAIN = "tflite_micro_helper"
 
 tflite_micro_helper_ns = cg.esphome_ns.namespace("tflite_micro_helper")
 TFLiteMicroHelper = tflite_micro_helper_ns.class_("TFLiteMicroHelper")
-# Declared here (IDs are matched by class name) so that sd_mmc_card stays an
-# optional dependency: it is only needed when a model uses the sdcard source.
-SdMmc = cg.esphome_ns.namespace("sd_mmc_card").class_("SdMmc", cg.Component)
 
 CONF_MODEL_TYPE = "model_type"
 CONF_COMPRESSED = "compressed"
@@ -281,6 +278,13 @@ def _validate_sdcard_path(value):
     return value
 
 
+def _use_sd_mmc_card_id(value):
+    """Declare the card class only when a model uses the sdcard source. IDs are
+    matched by class name, so sd_mmc_card stays an optional dependency."""
+    sd_mmc = cg.esphome_ns.namespace("sd_mmc_card").class_("SdMmc", cg.Component)
+    return cv.use_id(sd_mmc)(value)
+
+
 def _default_sdcard_build_file(config):
     """The firmware embeds the model's size and CRC32, so the same model file must
     be available at build time. By default it is looked up at the card path,
@@ -301,7 +305,9 @@ def _default_sdcard_build_file(config):
 SDCARD_SCHEMA = cv.All(
     cv.Schema(
         {
-            cv.Required(CONF_SD_MMC_CARD_ID): cv.use_id(SdMmc),
+            cv.Required(CONF_SD_MMC_CARD_ID): cv.All(
+                cv.requires_component("sd_mmc_card"), _use_sd_mmc_card_id
+            ),
             cv.Required(CONF_PATH): _validate_sdcard_path,
             cv.Optional(CONF_FILE): cv.All(cv.file_, cv.string),
         }
