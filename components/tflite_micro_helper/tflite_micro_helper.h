@@ -8,6 +8,11 @@
 
 #include <atomic>
 #include <mutex>
+#include <string>
+
+#ifdef USE_TFLITE_MODEL_SDCARD
+#include "esphome/components/sd_mmc_card/sd_mmc_card.h"
+#endif
 
 #ifdef USE_TFLITE_MICRO_HELPER
 
@@ -74,6 +79,12 @@ class TFLiteMicroHelper {
   /// @brief Set a zlib-compressed model. It is inflated into RAM (PSRAM if
   /// available) by load_model() and freed again by unload_model().
   void set_compressed_model(const uint8_t *compressed_data, size_t compressed_size, size_t model_size);
+#ifdef USE_TFLITE_MODEL_SDCARD
+  /// @brief Load the model from a file on an SD card. load_model() reads it into
+  /// RAM (PSRAM if available); model_size and the expected CRC32 come from the
+  /// build, so the file must match the one the firmware was built with.
+  void set_sdcard_model(sd_mmc_card::SdMmc *card, const std::string &path, size_t model_size);
+#endif
   void set_output_processing(const std::string &p) { this->output_processing_ = p; }
   void set_scale_factor(float f) { this->scale_factor_ = f; }
   void set_debug(bool d) {
@@ -177,10 +188,16 @@ class TFLiteMicroHelper {
   const uint8_t *model_data_{nullptr};
   size_t model_length_{0};
 
-  // Compressed model (set via set_compressed_model) and its inflated copy
+  // Compressed model (set via set_compressed_model)
   const uint8_t *compressed_model_data_{nullptr};
   size_t compressed_model_length_{0};
-  std::unique_ptr<uint8_t[], MemoryManager::AllocationResult::HeapCapsDeleter> decompressed_model_;
+#ifdef USE_TFLITE_MODEL_SDCARD
+  // Model file on an SD card (set via set_sdcard_model)
+  sd_mmc_card::SdMmc *sd_card_{nullptr};
+  std::string sd_card_path_;
+#endif
+  // RAM copy of the model (inflated or read from the SD card), owned while loaded
+  std::unique_ptr<uint8_t[], MemoryManager::AllocationResult::HeapCapsDeleter> model_buffer_;
   size_t tensor_arena_size_requested_{100 * 1024};
 
   // Image model config
@@ -209,8 +226,14 @@ class TFLiteMicroHelper {
 
   // Internals
   bool allocate_tensor_arena_();
+  bool needs_model_buffer_() const;
+  uint8_t *allocate_model_buffer_();
   bool decompress_model_();
-  void release_decompressed_model_();
+#ifdef USE_TFLITE_MODEL_SDCARD
+  bool read_model_from_sdcard_();
+#endif
+  void clear_model_source_();
+  void release_model_buffer_();
   ModelConfig build_config_();
   bool validate_input_tensor_(const uint8_t *src_data, size_t src_size) const;
 };

@@ -140,6 +140,41 @@ Trade-off: flash space for model-sized RAM and a few milliseconds per load.
 `compressed` is for image models only. It is rejected with `model_type: audio`,
 because `micro_wake_word` embeds the model file itself, uncompressed.
 
+### Model on an SD Card
+
+Requires the [`sd_mmc_card`](https://github.com/n-serrette/esphome_sd_card) component.
+The model is not stored in flash at all; `load_model()` reads it from the card.
+
+```yaml
+tflite_micro_helper:
+  # Short form: sdcard://<sd_mmc_card id>/<path on the card>
+  - id: sd_model
+    model_type: image
+    model: "sdcard://sd_card/models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite"
+
+  # Long form: set where the build finds its copy of the model
+  - id: sd_model_long
+    model_type: image
+    model:
+      type: sdcard
+      sd_mmc_card_id: sd_card
+      path: /models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite
+      file: models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite
+```
+
+The build still needs the model file: its size and CRC32 are compiled into the
+firmware, and it is used for the operator check and `.txt` auto-configuration.
+The short form looks for it at the card path relative to the configuration
+directory; the long form takes it from `file:`.
+
+On load the file size is checked first, then the CRC32, so a different or
+corrupted file on the card fails with an error instead of being run. The model
+is copied into RAM (PSRAM when available) while loaded. `compressed:` cannot be
+combined with an SD card source.
+
+SD card sources are for image models only. They are rejected with
+`model_type: audio`, because `micro_wake_word` embeds the model in flash itself.
+
 ### Multiple Models
 
 ```yaml
