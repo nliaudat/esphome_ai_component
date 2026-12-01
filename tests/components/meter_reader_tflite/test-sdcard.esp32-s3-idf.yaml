@@ -1,6 +1,15 @@
 # ESPHome build test: meter_reader_tflite on ESP32-S3 (ESP-IDF), model read from an SD card
 # The firmware holds only the path, size and CRC32 of the model; load_model() reads it
 # from the card (esphome/esphome#23267, the filesystem model source).
+substitutions:
+  # The model is read from the card at boot. Its build-side copy gives the firmware
+  # the size, checksum and operators; `file` is relative to this directory.
+  model_source:
+    type: filesystem
+    path: /sdcard/models/digit_recognizer_v23_10cls_RGB.tflite
+    file: ../../../models/digit_recognizer_v23_10cls_RGB.tflite
+  model_compressed: "false"
+
 esphome:
   name: test-meter-sd-s3
 
@@ -9,7 +18,7 @@ esp32:
   framework:
     type: esp-idf
     advanced:
-      include_builtin_idf_components: [fatfs]
+      include_builtin_idf_components: [fatfs, spiffs]
       disable_vfs_support_dir: false
     sdkconfig_options:
       CONFIG_ESP32S3_DATA_CACHE_64KB: y
@@ -50,14 +59,5 @@ packages:
       clk_pin: GPIO41
       cmd_pin: GPIO42
       data0_pin: GPIO2
-
-    # The model is read from the card at boot. Its build-side copy gives the firmware
-    # the size, checksum and operators; `file` is relative to this directory.
-    tflite_micro_runtime:
-      - id: !extend test_digit_model
-        model:
-          type: filesystem
-          path: /sdcard/models/digit_recognizer_v23_10cls_RGB.tflite
-          file: ../../../models/digit_recognizer_v23_10cls_RGB.tflite
 
 <<: !include common.yaml

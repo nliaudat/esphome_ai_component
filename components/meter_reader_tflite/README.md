@@ -86,7 +86,7 @@ size is checked first and the CRC32 afterwards, so a missing, different or corru
 file fails with an error instead of being run. The model is copied into RAM (PSRAM
 when available) while loaded. `compressed: true` cannot be combined with it.
 
-The SD MMC driver needs the `fatfs` IDF component and directory support, see
+The SD MMC driver needs the `fatfs` and `spiffs` IDF components and directory support, see
 [`tests/components/meter_reader_tflite/test-sdcard.esp32-s3-idf.yaml`](../../tests/components/meter_reader_tflite/test-sdcard.esp32-s3-idf.yaml).
 
 > `meter_reader_tflite` is a **consumer-driven** runtime user: it fills the input

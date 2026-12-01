@@ -3,9 +3,8 @@
 # entry and referenced by ID from `meter_reader_tflite:`.
 # Model is fetched over HTTP at compile time (no local model file required).
 
-substitutions:
-  # test-compressed.*.yaml overrides this.
-  model_compressed: "false"
+# Each test file sets the substitutions model_source (a model source) and
+# model_compressed ("true" or "false"); `<<:` replaces a file's own substitutions.
 
 external_components:
   # Project components, compiled from the repo sources.
@@ -50,7 +49,7 @@ value_validator:
 
 tflite_micro_runtime:
   id: test_digit_model
-  model: "https://raw.githubusercontent.com/nliaudat/esphome_ai_component/refs/heads/main/models/digit_recognizer_v3_quantized_integer_quant_uint8.tflite"
+  model: ${model_source}
   # zlib in flash, inflated into RAM by load_model()
   compressed: ${model_compressed}
   # `debug: true` exercises the auto-loaded `tflite_model_debug` component
