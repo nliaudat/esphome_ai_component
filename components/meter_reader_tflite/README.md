@@ -60,6 +60,35 @@ on each load. The build log prints both sizes
 (`Compressed model '...': <before> -> <after> bytes of flash`). The inflate code
 also takes some flash, so check that a small model still saves space.
 
+### Model on an SD card
+
+A `tflite_micro_runtime` model can also be read from a mounted filesystem, such as
+an SD card, instead of being stored in flash. Use the `filesystem` source:
+
+```yaml
+tflite_micro_runtime:
+  - id: my_digit_model
+    model:
+      type: filesystem
+      path: /sdcard/models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite
+      file: models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite
+```
+
+`path` is where the device reads the model; `/sdcard` is where `sd_mmc_card`
+([n-serrette/esphome_sd_card](https://github.com/n-serrette/esphome_sd_card))
+mounts the card. `file` is the same model on the build machine: the firmware
+keeps only its path, size and CRC32, and the build still uses the file for the
+operator check and `.txt` auto-configuration.
+
+The card must be mounted before the runtime loads the model (the runtime sets up
+after components of default priority, so `sd_mmc_card` is ready). On load the file
+size is checked first and the CRC32 afterwards, so a missing, different or corrupted
+file fails with an error instead of being run. The model is copied into RAM (PSRAM
+when available) while loaded. `compressed: true` cannot be combined with it.
+
+The SD MMC driver needs the `fatfs` IDF component and directory support, see
+[`tests/components/meter_reader_tflite/test-sdcard.esp32-s3-idf.yaml`](../../tests/components/meter_reader_tflite/test-sdcard.esp32-s3-idf.yaml).
+
 > `meter_reader_tflite` is a **consumer-driven** runtime user: it fills the input
 > tensor itself. Model parameters it needs in code (`input_order`, `normalize`)
 > are options on `meter_reader_tflite`; the rest (`tensor_arena_size`, `debug`)

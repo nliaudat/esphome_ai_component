@@ -1,0 +1,63 @@
+# ESPHome build test: meter_reader_tflite on ESP32-S3 (ESP-IDF), model read from an SD card
+# The firmware holds only the path, size and CRC32 of the model; load_model() reads it
+# from the card (esphome/esphome#23267, the filesystem model source).
+esphome:
+  name: test-meter-sd-s3
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+    advanced:
+      include_builtin_idf_components: [fatfs]
+      disable_vfs_support_dir: false
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+      CONFIG_FATFS_LFN_STACK: "y"  # long file names
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: DEBUG
+
+esp32_camera:
+  id: test_camera
+  name: Test Camera
+  external_clock:
+    pin: GPIO10
+    frequency: 20MHz
+  i2c_pins:
+    sda: GPIO40
+    scl: GPIO39
+  data_pins: [GPIO15, GPIO17, GPIO18, GPIO16, GPIO14, GPIO12, GPIO11, GPIO48]
+  vsync_pin: GPIO38
+  href_pin: GPIO47
+  pixel_clock_pin: GPIO13
+  resolution: 640x480
+  pixel_format: JPEG
+
+packages:
+  sd_card:
+    external_components:
+      - source: github://n-serrette/esphome_sd_card@main
+        components: [sd_mmc_card]
+
+    sd_mmc_card:
+      id: test_sd_card
+      mode_1bit: true
+      clk_pin: GPIO41
+      cmd_pin: GPIO42
+      data0_pin: GPIO2
+
+    # The model is read from the card at boot. Its build-side copy gives the firmware
+    # the size, checksum and operators; `file` is relative to this directory.
+    tflite_micro_runtime:
+      - id: !extend test_digit_model
+        model:
+          type: filesystem
+          path: /sdcard/models/digit_recognizer_v23_10cls_RGB.tflite
+          file: ../../../models/digit_recognizer_v23_10cls_RGB.tflite
+
+<<: !include common.yaml
