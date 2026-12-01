@@ -83,6 +83,7 @@ globals:
 tflite_micro_runtime:
   id: ${id_prefix}_tflite
   model: "models/digit_recognizer_v23_10cls_RGB.tflite"
+  compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
 
 esp32_camera_utils:

@@ -20,6 +20,7 @@ tflite_micro_runtime:
     # Input shape / arena size read from the model (optional .txt report for extra metadata)
     # Optional overrides:
     # tensor_arena_size: "110KB"
+    # compressed: true      # smaller in flash, see "Compressed models" below
 
 # 2. Reference the model by ID in meter_reader_tflite
 meter_reader_tflite:
@@ -47,6 +48,17 @@ meter_reader_tflite:
   crop_zones_global: my_zones
   data_collector: my_collector
 ```
+
+### Compressed models
+
+`compressed: true` on a `tflite_micro_runtime` entry (default `false`) stores the
+model in flash as a zlib stream. Loading the model inflates it into RAM (PSRAM
+when available), checks the CRC32 of the result, and unloading frees the copy.
+
+The trade-off is less flash against RAM for the whole model, plus a short delay
+on each load. The build log prints both sizes
+(`Compressed model '...': <before> -> <after> bytes of flash`). The inflate code
+also takes some flash, so check that a small model still saves space.
 
 > `meter_reader_tflite` is a **consumer-driven** runtime user: it fills the input
 > tensor itself. Model parameters it needs in code (`input_order`, `normalize`)

@@ -193,6 +193,7 @@ value_validator:
 tflite_micro_runtime:
   id: my_digit_model
   model: "models/digit_recognizer.tflite"   # local path, github://... or http(s)://...
+  # compressed: true   # zlib in flash, inflated into RAM while loaded
 
 # 2. Reference the model by ID from the consumer component
 meter_reader_tflite:
