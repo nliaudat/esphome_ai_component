@@ -677,6 +677,13 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
           if (std::abs(this->rotation_ - 90.0f) < 0.1f || std::abs(this->rotation_ - 270.0f) < 0.1f) {
             std::swap(w, h);
           }
+          // The preview is the decoded and rotated master image: for arbitrary angles its size differs from the
+          // camera size
+          auto *rotated_preview = static_cast<esp32_camera_utils::RotatedPreviewImage *>(preview.get());
+          if (rotated_preview->get_width() > 0 && rotated_preview->get_height() > 0) {
+            w = rotated_preview->get_width();
+            h = rotated_preview->get_height();
+          }
 
           auto spec = this->tflite_coord_.get_model_spec();
           // Preview image is RGB888 (3 channels) from ImageProcessor
