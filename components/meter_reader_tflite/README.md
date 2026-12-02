@@ -121,7 +121,7 @@ meter_reader_tflite:
   frame_brightness_sensor: frame_brightness
 ```
 
-The controls package already provides these sensors, disabled by default in Home Assistant. A strong or changing colour cast, or very low brightness, points to an image problem rather than a crop zone or model problem. See [Calibrating a Meter Reader](../../docs/calibration.rst) (added in #219). The values are only published when a full frame was decoded, so not in low-memory operation.
+The controls package already provides these sensors, disabled by default in Home Assistant. A strong or changing colour cast, or very low brightness, points to an image problem rather than a crop zone or model problem. The values are only published when a full JPEG frame was decoded, so not in low-memory operation and not with RAW pixel formats (RGB888, RGB565, YUV422).
 
 ## 🔍 Debugging
 
