@@ -125,6 +125,8 @@ esphome compile config.yaml
 ### 1. Installation
 
 > **Minimum ESPHome version: 2026.11.**
+>
+> **Exception:** `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) also needs a core that includes [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`). That is not in the 2026.11.0 release, where it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`. It builds on `2026.12.0-dev`.
 
 ***A detailed procedure for setting up is available in [wiki/setup page](https://github.com/nliaudat/esphome_ai_component/wiki/Setup)***
 

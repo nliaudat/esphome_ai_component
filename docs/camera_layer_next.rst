@@ -10,7 +10,10 @@ This branch exercises the camera-layer pull requests together:
 - `camera_decoder` ([esphome#22767](https://github.com/esphome/esphome/pull/22767))
   adds ``camera/decoder.h`` and ``PIXEL_FORMAT_RGB888`` / ``PIXEL_FORMAT_CBYCRY``.
 - `camera_image` ([esphome#22766](https://github.com/esphome/esphome/pull/22766))
-  adds a display image platform and ``camera::COMPONENT_REQUESTER``.
+  adds a display image platform and ``camera::COMPONENT_REQUESTER``. It calls
+  ``cg.static_buffer(psram=...)``, which needs
+  [esphome#22334](https://github.com/esphome/esphome/pull/22334): not in the
+  2026.11.0 release (``TypeError`` on ``psram``), builds on ``2026.12.0-dev``.
 - `esp32_camera` window warning
   ([esphome#22768](https://github.com/esphome/esphome/pull/22768)) warns at
   config time when a ``window`` reaches past the ``resolution``.
