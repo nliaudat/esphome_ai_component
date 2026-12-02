@@ -10,10 +10,12 @@ Everything here comes from calibrating one water meter twice (ESP32-S3, OV2640).
 1. Before you start
 -------------------
 
-Pause processing while you experiment, so that wrong values cannot reach your statistics:
+Pause processing while you change settings and take photos, so that wrong values cannot reach your statistics:
 
-- Turn on **Pause AI Processing** and **Pause Analog Processing**, and check them again after each reboot.
-- Keep the validator active. It should reject implausible readings during testing.
+- Turn on **Pause AI Processing** and **Pause Analog Processing**, and check them again after each reboot. While paused, no readings are made at all.
+- Keep the validator active for digit readings. It does not check **Analog Total**: ``analog_reader`` publishes that value directly and only passes its fraction to the validator.
+
+Resume processing for the checks in sections 4 and 5. From then on, test readings reach the long-term statistics of the total sensor. Correct them afterwards if needed (see section 6).
 
 2. Check the image first
 ------------------------
@@ -63,11 +65,11 @@ How to draw the zones with the ``draw_regions`` tool is described on the `Setup 
 
 1. Take two or three photos with the dials in different positions. Letting some water run between photos is enough.
 2. Read all dials from each photo. Read against the printed scale, not the direction in the image, especially if the image is tilted.
-3. Check your readings against each other: the next finer dial gives the fraction of the coarser one. If C reads 5.4, D must be at x.54. Trust the finer dial if they disagree.
+3. Check your readings against each other. For two neighbouring dials whose scales differ by a factor of ten, the finer dial gives the fraction of the coarser one: if the finer dial reads 5.4, the coarser one must be at x.54. Trust the finer dial if they disagree.
 4. Set ``crop_x``/``crop_y`` so that the crop is centered on the needle axis. The ring of scale marks shows the center better than the needle does.
-5. Set ``angle_offset`` to the difference between the detected and the expected angle. It should be close to the tilt of the image. If one dial is far off, recheck its center.
+5. Set ``angle_offset`` to the difference between the detected and the expected angle. It combines where zero sits on the printed scale (0 if zero points up, 90 if it points right, see the ``analog_reader`` README) and the tilt of the image. If one dial needs a very different correction than the others, recheck its center.
 
-Check the result on the device: compare **Analog Total** with a new photo.
+Check the result on the device with processing resumed: compare **Analog Total** with a new photo.
 
 5. Test under real conditions
 -----------------------------
@@ -86,4 +88,4 @@ Check the result on the device: compare **Analog Total** with a new photo.
 2. Turn off both pauses.
 3. Watch the first readings and check the long-term statistics.
 
-**Replacing a meter:** with ``state_class: total_increasing``, Home Assistant treats a large drop as a meter reset, and the sum continues. A small drop is not a reset and lowers the sum, so check the statistics around the change. Small errors can be corrected with the ``recorder/adjust_sum_statistics`` WebSocket command.
+**Replacing a meter:** with ``state_class: total_increasing``, Home Assistant treats a large drop as a meter reset, and the sum continues. A small drop is not a reset and lowers the sum, so check the statistics around the change. Small errors, for example from test readings, can be corrected with the ``recorder/adjust_sum_statistics`` WebSocket command.
