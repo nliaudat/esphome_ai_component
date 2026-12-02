@@ -28,6 +28,7 @@
 #include "rotator.h"
 #include "cropper.h"
 #include "buffer_pool.h"
+#include "frame_stats.h"
 #include "esp_heap_caps.h"
 
 namespace esphome {
@@ -236,6 +237,7 @@ class ImageProcessor {
  private:
   ImageProcessorConfig config_;
   ProcessingStats stats_;
+  FrameStats last_frame_stats_;
   std::mutex processing_mutex_;
   int bytes_per_pixel_{0};
 
@@ -322,6 +324,16 @@ class ImageProcessor {
    * Useful for debugging/preview without re-processing.
    */
   std::shared_ptr<camera::CameraImage> get_last_processed_image() const { return last_processed_image_; }
+
+  /**
+   * @brief Colour statistics of the last frame. Not valid if no full frame was decoded (e.g. low memory).
+   */
+  const FrameStats &get_last_frame_stats() const { return this->last_frame_stats_; }
+  // For callers that skip split_image_in_zone(): otherwise the statistics of the previous frame would remain
+  void clear_last_frame_stats() {
+    std::lock_guard<std::mutex> lock(this->processing_mutex_);
+    this->last_frame_stats_ = FrameStats{};
+  }
 
 #if defined(USE_CAMERA_ROTATOR) || defined(DEV_ENABLE_ROTATION)
   // Software rotation for arbitrary angles

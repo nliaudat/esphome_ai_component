@@ -562,6 +562,7 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(
     std::shared_ptr<camera::CameraImage> image, const std::vector<CropZone> &zones) {
   if (!this->validate_input_image(image)) {
     this->stats_.failed_frames++;
+    this->clear_last_frame_stats();  // no frame decoded: do not report the previous one
     return {};
   }
 
@@ -588,6 +589,7 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
   std::lock_guard<std::mutex> lock(this->processing_mutex_);
   std::vector<ProcessResult> results;
 
+  this->last_frame_stats_ = FrameStats{};
   this->stats_.total_frames++;
   uint32_t start_time = millis();
 
@@ -686,6 +688,12 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
     master_width = dec_w;
     master_height = dec_h;
     master_channels = decode_channels;
+
+    // Colour statistics on the decoded frame, before any software rotation: a rotated canvas has black
+    // corners (about 30 % of it at 13 degrees) that would lower all values.
+    if (master_channels == 3) {
+      this->last_frame_stats_ = calculate_frame_stats(master_decoded_buffer.get(), master_width, master_height);
+    }
 
 // 3. Rotate Master if needed (Software fallback for fine angles)
 #ifdef USE_CAMERA_ROTATOR

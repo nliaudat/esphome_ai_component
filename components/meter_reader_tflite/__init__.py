@@ -218,6 +218,10 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_RELOAD_BUTTON): cv.use_id(button.Button),
         cv.Optional("total_inference_time_sensor"): cv.use_id(sensor.Sensor),
         cv.Optional("capture_to_publish_time_sensor"): cv.use_id(sensor.Sensor),
+        cv.Optional("frame_red_sensor"): cv.use_id(sensor.Sensor),
+        cv.Optional("frame_green_sensor"): cv.use_id(sensor.Sensor),
+        cv.Optional("frame_blue_sensor"): cv.use_id(sensor.Sensor),
+        cv.Optional("frame_brightness_sensor"): cv.use_id(sensor.Sensor),
         cv.Optional("debug_timing", default=False): cv.boolean,
     }
 ).extend(cv.polling_component_schema("60s"))
@@ -562,6 +566,16 @@ async def to_code(config):
     if config.get("debug_timing", False):
         cg.add_define("DEBUG_METER_READER_TIMING")
         cg.add(var.set_debug_timing(True))
+
+    for key, setter in (
+        ("frame_red_sensor", var.set_frame_red_sensor),
+        ("frame_green_sensor", var.set_frame_green_sensor),
+        ("frame_blue_sensor", var.set_frame_blue_sensor),
+        ("frame_brightness_sensor", var.set_frame_brightness_sensor),
+    ):
+        if key in config:
+            s = await cg.get_variable(config[key])
+            cg.add(setter(s))
 
     if "total_inference_time_sensor" in config:
         s = await cg.get_variable(config["total_inference_time_sensor"])
