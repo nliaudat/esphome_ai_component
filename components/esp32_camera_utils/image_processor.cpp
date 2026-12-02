@@ -56,11 +56,17 @@ static jpeg_rotate_t normalize_rotation(float rotation, bool &needs_software) {
   return JPEG_ROTATE_0D;
 }
 
-// E2: pin a single decoder byte-order contract (canonical RGB).
-// The ESP32 JPEG decoder emits pixels as BGR (Little Endian RGB). Every consumer
-// (grayscale conversion, arrange_channels RGB path, web preview) expects RGB, so we
-// normalize immediately after decode instead of swapping inside each zone path.
-// In-place: swap R (index 0) and B (index 2) for every pixel.
+// E2: pin a single byte-order contract for the 3-channel model input.
+// Colour contract (the two swaps below cancel, and are required):
+//   - The JPEG decoder (JPEG_PIXEL_FORMAT_RGB888) emits R,G,B in memory (index 0 = R).
+//     This was observed on a device with a fixed white balance; see also the disabled swap in decode_jpeg().
+//   - The models are trained on images loaded with cv2.imread (digit_recognizer
+//     utils/multi_source_loader.py), which are B,G,R. Channel 0 of the model input is therefore BLUE.
+//   - This function swaps R and B in place, so memory becomes B,G,R. arrange_channels() with the default
+//     input_order "RGB" copies bytes 0,1,2 unchanged, so the model receives B,G,R as it was trained.
+// Despite its name this function therefore produces BGR memory. Do NOT remove it or "fix" the name's
+// meaning without retraining the models or changing input_order accordingly.
+// Grayscale models skip this swap and read the decoder's R,G,B directly (see the luma conversions).
 static void ensure_rgb_order(uint8_t *pixels, size_t pixel_count) {
   if (pixels == nullptr)
     return;
@@ -267,15 +273,9 @@ ImageProcessor::JpegBufferPtr ImageProcessor::decode_jpeg(const uint8_t *data, s
     return nullptr;
   }
 
-  // Fix for ESP32 JPEG decoder outputting BGR (Little Endian RGB) instead of RGB.
-  // The ESP32 hardware/software JPEG decoder typically outputs pixels in Little Endian format.
-  // For 24-bit RGB, this results in the byte order B-G-R in memory.
-  // Since our downstream processing (and the web preview) expects standard R-G-B order,
-  // we must perform an in-place swap of the Red (0) and Blue (2) channels.
-  // Source: Common ESP32 camera/JPEG behavior observed in ESP-IDF and Arduino implementations.
-  // Fix for ESP32 JPEG decoder outputting BGR (Little Endian RGB) instead of RGB.
-  // DISABLING THIS FIX as it seems to cause incorrect BGR output observed by user.
-  // Hypothesis: Decoder now outputs RGB correctly, so this swap breaks it.
+  // Byte order: the decoder emits R,G,B in memory (index 0 = R), so no swap is done here. The swap to
+  // B,G,R for the models happens later in ensure_rgb_order(), which documents the full colour contract.
+  // The disabled block below is kept only for reference; enabling it would feed the models R,G,B.
   /*
   #ifdef ESP32
   if (output_format == JPEG_PIXEL_FORMAT_RGB888) {
@@ -750,8 +750,8 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
   const uint8_t *processing_source_ptr = nullptr;
 
   if (use_master_buffer && master_decoded_buffer) {
-    // E2 (B1): fix BGR -> RGB for 3-channel (needed for RGB models where channel order
-    // matters) via the same shared helper used by process_jpeg_zone_to_buffer.
+    // E2 (B1): decoder R,G,B -> B,G,R in memory for 3-channel models (matches the BGR training data), via the
+    // same shared helper used by process_jpeg_zone_to_buffer. See ensure_rgb_order() for the colour contract.
     // Skip for grayscale models (model_channels == 1) since arrange_channels()
     // computes luminance from R,G,B which is order-independent.
     if (master_channels == 3 && this->config_.model_channels >= 3) {
@@ -776,10 +776,10 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
         uint8_t *dst = gray_master_buffer.get();
         for (size_t i = 0; i < pixel_count; i++) {
           size_t idx = i * 3;
-          // ESP32 JPEG decoder outputs BGR888 by default
-          uint8_t b = src[idx];
+          // Decoder memory is R,G,B here: the swap in ensure_rgb_order() is not applied for grayscale models
+          uint8_t r = src[idx];
           uint8_t g = src[idx + 1];
-          uint8_t r = src[idx + 2];
+          uint8_t b = src[idx + 2];
           // Fast integer luminance: Y = (R*77 + G*150 + B*29) >> 8
           dst[i] = (r * 77 + g * 150 + b * 29) >> 8;
         }
@@ -1057,11 +1057,9 @@ bool ImageProcessor::process_jpeg_zone_to_buffer(std::shared_ptr<camera::CameraI
     return false;
   }
 
-  // E2 (B1): pin the canonical byte order. The decoder emits BGR; the RGB crop/scaling
-  // paths read RGB and the grayscale conversion reads BGR. For RGB models we must
-  // normalize to RGB immediately after decode so both paths agree. Grayscale models
-  // are order-independent (luminance is symmetric in R/G/B), so we skip the swap to
-  // match the master-path (split_image_in_zone) behavior exactly.
+  // E2 (B1): pin the byte order for 3-channel models (see ensure_rgb_order() for the full colour contract:
+  // decoder R,G,B -> swapped to B,G,R to match the BGR training data). Grayscale models skip the swap and
+  // convert the decoder's R,G,B directly, matching the master-path (split_image_in_zone) behavior.
   if (this->config_.model_channels >= 3 && decode_format == JPEG_PIXEL_FORMAT_RGB888) {
     ensure_rgb_order(full_image_buf.get(), static_cast<size_t>(jpeg_width) * static_cast<size_t>(jpeg_height));
   }
@@ -1097,13 +1095,12 @@ bool ImageProcessor::process_jpeg_zone_to_buffer(std::shared_ptr<camera::CameraI
 
     if (gray_buffer_storage) {
       uint8_t *gray_buf = gray_buffer_storage->get();
-      // Convert BGR888 -> grayscale
+      // Convert RGB888 -> grayscale (decoder memory is R,G,B; ensure_rgb_order() is skipped for grayscale models)
       for (size_t i = 0; i < pixel_count; i++) {
         size_t idx = i * 3;
-        // ESP32 JPEG decoder outputs BGR888 by default
-        uint8_t b = rgb_buf[idx];
+        uint8_t r = rgb_buf[idx];
         uint8_t g = rgb_buf[idx + 1];
-        uint8_t r = rgb_buf[idx + 2];
+        uint8_t b = rgb_buf[idx + 2];
         // Fast integer luminance: Y = (R*77 + G*150 + B*29) >> 8
         gray_buf[i] = (r * 77 + g * 150 + b * 29) >> 8;
       }
