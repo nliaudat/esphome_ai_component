@@ -173,6 +173,7 @@ std::vector<CameraCoordinator::ProcessResult> CameraCoordinator::process_frame(
   // Pass all zones directly -- ImageProcessor validates against the actual image.
   if (zones.empty()) {
     ESP_LOGE(TAG, "No crop zones provided. Skipping processing.");
+    this->image_processor_->clear_last_frame_stats();  // no frame decoded: do not report the previous one
     return {};
   }
 

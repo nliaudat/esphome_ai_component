@@ -562,6 +562,7 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(
     std::shared_ptr<camera::CameraImage> image, const std::vector<CropZone> &zones) {
   if (!this->validate_input_image(image)) {
     this->stats_.failed_frames++;
+    this->clear_last_frame_stats();  // no frame decoded: do not report the previous one
     return {};
   }
 
