@@ -194,6 +194,11 @@ tflite_micro_runtime:
   id: my_digit_model
   model: "models/digit_recognizer.tflite"   # local path, github://... or http(s)://...
   # compressed: true   # zlib in flash, inflated into RAM while loaded
+  # Or read the model from an SD card instead of flash (see the note below):
+  # model:
+  #   type: filesystem
+  #   path: /sdcard/models/digit_recognizer.tflite   # where the device reads it
+  #   file: models/digit_recognizer.tflite           # the same file on the build machine
 
 # 2. Reference the model by ID from the consumer component
 meter_reader_tflite:
@@ -209,6 +214,8 @@ meter_reader_tflite:
 ```
 
 > **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is configured on `esp32_camera_utils`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+
+> **Model storage:** by default the model is stored in flash. `compressed: true` stores it as a zlib stream and inflates it into RAM while loaded. A `type: filesystem` model is read from a mounted SD card (`sd_mmc_card` from [n-serrette/esphome_sd_card](https://github.com/n-serrette/esphome_sd_card), mounted at `/sdcard`); the firmware keeps only its path, size and CRC32, and a missing or different file fails to load. The two options cannot be combined. See [Compressed models](./components/meter_reader_tflite/README.md#compressed-models) and [Model on an SD card](./components/meter_reader_tflite/README.md#model-on-an-sd-card).
 
 #### Option B: Seven-Segment OCR Reader (No AI)
 
