@@ -674,10 +674,10 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   }
   auto processed_buffers = this->camera_coord_.process_frame(frame, zones);
 
-  // Only for a frame that was processed: on an early return (no zones, no ImageProcessor) the statistics still
-  // belong to the previous frame.
+  // Valid only if this frame was decoded in full, even when every crop failed afterwards. The coordinator clears
+  // the statistics when it returns early, so values of a previous frame are not published again.
   const auto frame_stats = this->camera_coord_.get_last_frame_stats();
-  if (!processed_buffers.empty() && frame_stats.valid) {
+  if (frame_stats.valid) {
     if (this->frame_red_sensor_)
       this->frame_red_sensor_->publish_state(frame_stats.mean_red);
     if (this->frame_green_sensor_)

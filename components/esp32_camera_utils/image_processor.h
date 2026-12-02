@@ -338,6 +338,8 @@ class ImageProcessor {
    * @brief Colour statistics of the last frame. Not valid if no full frame was decoded (e.g. low memory).
    */
   const FrameStats &get_last_frame_stats() const { return this->last_frame_stats_; }
+  // For callers that skip split_image_in_zone(): otherwise the statistics of the previous frame would remain
+  void clear_last_frame_stats() { this->last_frame_stats_ = FrameStats{}; }
 
 #if defined(USE_CAMERA_ROTATOR) || defined(DEV_ENABLE_ROTATION)
   // Software rotation for arbitrary angles
