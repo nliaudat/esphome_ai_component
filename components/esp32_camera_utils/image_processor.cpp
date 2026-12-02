@@ -1419,6 +1419,20 @@ bool ImageProcessor::process_raw_zone_pointer(const uint8_t *input_data, size_t 
   int scale_width = this->config_.model_width;
   int scale_height = this->config_.model_height;
 
+  // The RAW path rotates each scaled crop, which is only valid for multiples of 90 degrees.
+  // Arbitrary angles need the full frame rotated before cropping (as done for JPEG), so refuse them here.
+  {
+    float norm_rot = std::fmod(this->config_.rotation, 360.0f);
+    if (norm_rot < 0.0f)
+      norm_rot += 360.0f;
+    float rem = std::fmod(norm_rot, 90.0f);
+    if (rem > 0.1f && rem < 89.9f) {
+      ESP_LOGE(TAG, "Rotation %.1f is not supported for RAW pixel formats (only 0/90/180/270); use JPEG",
+               this->config_.rotation);
+      return false;
+    }
+  }
+
   bool needs_rotation = (this->config_.rotation != ROTATION_0);
   uint8_t *target_buffer = output_buffer;
   UniqueBufferPtr temp_buffer_storage;
@@ -1495,7 +1509,8 @@ bool ImageProcessor::process_raw_zone_pointer(const uint8_t *input_data, size_t 
     int bytes_per_pixel = this->config_.model_channels * element_size;
 
     // rotate temp_buffer (scale_width x scale_height) -> output_buffer (model_width x model_height)
-    int rotated_w, rotated_h;
+    int rotated_w = this->config_.model_width;
+    int rotated_h = this->config_.model_height;
     success = this->apply_software_rotation(target_buffer, output_buffer, scale_width, scale_height, bytes_per_pixel,
                                             this->config_.rotation, rotated_w, rotated_h);
   }

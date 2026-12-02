@@ -130,7 +130,7 @@ tflite_micro_runtime:
 ### Image Rotation
 
 **Image Rotation**:
-Rotation is configured on the **`esp32_camera_utils`** component (it is no longer a `meter_reader_tflite` option). Enabling it lets the AI read an image rotated by 90, 180, or 270 degrees, which is useful if your camera is mounted sideways or upside down.
+Rotation is configured on the **`esp32_camera_utils`** component (it is no longer a `meter_reader_tflite` option). It rotates the camera image by 90, 180, or 270 degrees, or by an arbitrary angle (e.g. `-13` to level a tilted digit row). Define crop zones on the rotated image. Arbitrary angles require a JPEG camera format and add roughly 0.3 s per reading on an ESP32-S3 with PSRAM; RAW formats (RGB888, RGB565, GRAYSCALE, YUV422) only support 0/90/180/270. This is useful if your camera is mounted sideways, upside down or slightly tilted.
 
 ```yaml
 esp32_camera_utils:
