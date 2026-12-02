@@ -6,6 +6,9 @@
 [![Community Spotlight](https://img.shields.io/badge/ESPHome-Community%20Spotlight-blue)](https://esphome.io)
 [![License](https://img.shields.io/badge/License-Apache%202.0%20OR%20MIT-blue)](https://github.com/nliaudat/esphome_ai_component)
 
+> [!IMPORTANT]
+> **The `next` branch needs ESPHome 2026.12.0-dev (or newer).** It is built and tested on that dev release (`pip install --pre esphome`, or ESPHome built from `dev`). The 2026.11.0 release is not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
+
 ## 🚀 Overview
 
 This project provides a robust, modular framework for running TensorFlow Lite Micro models on ESP32 devices within the ESPHome ecosystem. While originally designed for analog/digital meter reading, it is suitable for various computer vision tasks.
@@ -124,9 +127,7 @@ esphome compile config.yaml
 
 ### 1. Installation
 
-> **Minimum ESPHome version: 2026.11.**
->
-> **Exception:** `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) also needs a core that includes [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`). That is not in the 2026.11.0 release, where it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`. It builds on `2026.12.0-dev`.
+> **ESPHome version: 2026.12.0-dev or newer.** Most components only need 2026.11 (the `esphome_min_version` in the configs), but `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) needs a core that includes [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`). That is not in the 2026.11.0 release, where it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`. It builds on `2026.12.0-dev`.
 
 ***A detailed procedure for setting up is available in [wiki/setup page](https://github.com/nliaudat/esphome_ai_component/wiki/Setup)***
 
