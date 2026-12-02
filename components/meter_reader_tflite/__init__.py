@@ -42,7 +42,7 @@ except ImportError:
 CODEOWNERS = ["@nl"]
 if CORE.target_platform == "esp32":
     DEPENDENCIES = ["esp32", "tflite_micro_helper"]
-    AUTO_LOAD = ["esp32_camera_utils", "sensor"]
+    AUTO_LOAD = ["esp32_camera_utils", "sensor", "text_sensor", "button", "light"]
     # flash_light_controller and data_collector are optional; not added to DEPENDENCIES here
 else:
     # On host, we mock utils and remove esp32 check
