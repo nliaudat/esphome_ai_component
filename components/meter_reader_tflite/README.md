@@ -74,7 +74,7 @@ meter_reader_tflite:
 ### Image Rotation
 
 **Image Rotation**:
-The `rotation` parameter allows you to rotate the camera image by 90, 180, or 270 degrees. This is useful if your camera is mounted sideways or upside down.
+The `rotation` parameter allows you to rotate the camera image by 90, 180, or 270 degrees, or by an arbitrary angle (e.g. `-13` to level a tilted digit row). Define crop zones on the rotated image. Arbitrary angles require a JPEG camera format and add roughly 0.3 s per reading on an ESP32-S3 with PSRAM; RAW formats (RGB888, RGB565, GRAYSCALE, YUV422) only support 0/90/180/270. This is useful if your camera is mounted sideways, upside down or slightly tilted.
 
 To rotate the camera image, configure the `esp32_camera_utils` component:
 
