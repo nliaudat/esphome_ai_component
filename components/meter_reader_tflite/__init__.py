@@ -47,7 +47,7 @@ if CORE.target_platform == "esp32":
 else:
     # On host, we mock utils and remove esp32 check
     DEPENDENCIES = ["tflite_micro_helper"]
-    AUTO_LOAD = ["sensor"]
+    AUTO_LOAD = ["sensor", "text_sensor", "button", "light"]
 
 CONF_CAMERA_ID = "camera_id"
 CONF_TENSOR_ARENA_SIZE = "tensor_arena_size"
