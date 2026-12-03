@@ -247,7 +247,7 @@ class ImageProcessor {
   ImageProcessorConfig config_;
   ProcessingStats stats_;
   FrameStats last_frame_stats_;
-  std::mutex processing_mutex_;
+  mutable std::mutex processing_mutex_;
   int bytes_per_pixel_{0};
 
   // Static buffer pool shared across all ImageProcessor instances
@@ -337,7 +337,10 @@ class ImageProcessor {
   /**
    * @brief Colour statistics of the last frame. Not valid if no full frame was decoded (e.g. low memory).
    */
-  const FrameStats &get_last_frame_stats() const { return this->last_frame_stats_; }
+  FrameStats get_last_frame_stats() const {
+    std::lock_guard<std::mutex> lock(this->processing_mutex_);
+    return this->last_frame_stats_;
+  }
   // For callers that skip split_image_in_zone(): otherwise the statistics of the previous frame would remain
   void clear_last_frame_stats() {
     std::lock_guard<std::mutex> lock(this->processing_mutex_);
