@@ -1,4 +1,4 @@
-# Sample: temperature window anomaly detection, AnomalyNet int8 on tflite_tabular (esphome/esphome#23113).
+# Sample: temperature window anomaly detection, AnomalyNet fp32 on tflite_tabular (esphome/esphome#23113).
 
 substitutions:
   name: sample-tabular
@@ -27,10 +27,10 @@ external_components: !include tflite_external_components.yaml
 
 tflite_tabular:
   - id: ${id_prefix}_tab
-    # AnomalyNet int8 (Apache-2.0, eoinedge/AnomalyNet on Hugging Face): int8 [1, 32]
-    # in, the 32 last temperatures as (celsius - 50) / 20; int8 [1, 2] out, the
-    # logits [normal, anomaly].
-    model: samples/models/anomalynet_int8.tflite
+    # AnomalyNet fp32 (Apache-2.0, eoinedge/AnomalyNet on Hugging Face): float32
+    # [1, 32] in, the 32 last temperatures as (celsius - 50) / 20; float32 [1, 2]
+    # out, the logits [normal, anomaly]. The tabular pipeline needs a float32 input.
+    model: samples/models/anomalynet_fp32.tflite
     on_result:
       - lambda: |-
           ESP_LOGI("tabular", "inference finished");
