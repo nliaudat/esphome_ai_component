@@ -33,7 +33,7 @@ tflite_pose:
     # (y, x, score for the 17 COCO keypoints), the layout the pose decoder reads.
     on_result:
       - lambda: |-
-          ESP_LOGI("pose", "keypoints: %u", (unsigned) id(${id_prefix}_pose_decoder).keypoint_count());
+          ESP_LOGI("pose", "keypoints: %u", (unsigned) id(${id_prefix}_pose_decoder)->keypoint_count());
 
 packages:
   # The audio component, fetched from the PR head until it is merged

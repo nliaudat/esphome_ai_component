@@ -32,14 +32,17 @@ tflite_detection:
     # [1, 10, 4], classes [1, 10], scores [1, 10] and count [1] out (float32).
     # Class names: samples/models/coco_labels.txt (line N is class id N).
     model: samples/models/ssd_mobilenet_v1_coco_quant.tflite
+    # The 4.2 MB model plus the firmware overflows the default 3.75 MB app partition
+    # of an 8 MB board; compressed stores it deflated and inflates it at start.
+    compressed: true
     score_threshold: 50%
     max_detections: 10
     iou_threshold: 50%
     on_result:
       - lambda: |-
-          auto &d = id(${id_prefix}_det_decoder);
-          for (size_t i = 0; i < d.detection_count(); i++) {
-            const auto &b = d.detections()[i];
+          auto *d = id(${id_prefix}_det_decoder);
+          for (size_t i = 0; i < d->detection_count(); i++) {
+            const auto &b = d->detections()[i];
             ESP_LOGI("detect", "class %d score %.2f box y %.2f..%.2f x %.2f..%.2f", b.class_id, b.score,
                      b.y_min, b.y_max, b.x_min, b.x_max);
           }
