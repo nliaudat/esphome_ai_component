@@ -40,6 +40,7 @@ external_components: !include tflite_external_components.yaml
 tflite_audio:
   - id: ${id_prefix}_wake_word
     model: "github://esphome/micro-wake-word-models/models/v2/okay_nabu.tflite@main"
+    compressed: true
     microphone: ${id_prefix}_mic
     wake_word: "Okay Nabu"
     probability_cutoff: 97%

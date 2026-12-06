@@ -37,6 +37,7 @@ tflite_camera:
     # MLPerf Tiny visual wake words, MobileNetV1 0.25 (Apache-2.0): int8 [1, 96, 96, 3]
     # in, int8 [1, 2] out (class 0 no person, class 1 person).
     model: samples/models/vww_96_int8.tflite
+    compressed: true
     min_interval: 2s
     on_result:
       - lambda: |-

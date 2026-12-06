@@ -29,6 +29,7 @@ tflite_pose:
   - id: ${id_prefix}_pose
     decoder_id: ${id_prefix}_pose_decoder
     model: samples/models/movenet_lightning_int8.tflite
+    compressed: true
     # MoveNet Lightning: uint8 [1, 192, 192, 3] in, float32 [1, 1, 17, 3] out
     # (y, x, score for the 17 COCO keypoints), the layout the pose decoder reads.
     on_result:

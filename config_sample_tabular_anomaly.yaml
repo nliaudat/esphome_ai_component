@@ -31,6 +31,7 @@ tflite_tabular:
     # [1, 32] in, the 32 last temperatures as (celsius - 50) / 20; float32 [1, 2]
     # out, the logits [normal, anomaly]. The tabular pipeline needs a float32 input.
     model: samples/models/anomalynet_fp32.tflite
+    compressed: true
     on_result:
       - lambda: |-
           ESP_LOGI("tabular", "inference finished");
