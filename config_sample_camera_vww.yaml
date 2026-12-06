@@ -6,6 +6,12 @@ substitutions:
   id_prefix: cam
 
   revision: "0.1"
+
+  # camera (the frames are decoded and scaled to the model input)
+  camera_resolution: 640x480
+  camera_jpeg_quality: 10
+  camera_max_framerate: 1fps
+  camera_idle_framerate: 0.1fps
   esphome_min_version: "2026.11.0"
 
   # time
@@ -42,6 +48,16 @@ packages:
       - source: github://pr#23211
         components: [tflite_camera]
         refresh: always
+      - source: github://pr#23109
+        components: [tflite_image]
+        refresh: always
+      # camera.PixelFormat, which camera_decoder needs, comes from #22766
+      - source: github://pr#22766
+        components: [camera, camera_encoder]
+        refresh: always
+      - source: github://pr#22767
+        components: [camera_decoder]
+        refresh: always
 
   # Board Configuration (Mutually Exclusive)
   - !include boards/board_freenove_esp32-s3-n8r8.yaml
@@ -63,8 +79,8 @@ packages:
   # - !include components/value_validator/value_validator_dial_controls.yaml
 
   # camera configs
-  # - !include camera_options.yaml
-  # - !include esp32_camera.yaml
+  - !include camera_options.yaml
+  - !include esp32_camera.yaml
   # - !include camera_webserver.yaml # generate_preview must be set to true is used
 
   # network choice

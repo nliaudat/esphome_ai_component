@@ -50,6 +50,9 @@ packages:
       - source: github://pr#23110
         components: [tflite_detection]
         refresh: always
+      - source: github://pr#23109
+        components: [tflite_image]
+        refresh: always
 
   # Board Configuration (Mutually Exclusive)
   - !include boards/board_freenove_esp32-s3-n8r8.yaml
