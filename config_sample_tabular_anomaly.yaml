@@ -1,0 +1,78 @@
+# Sample: temperature window anomaly detection, AnomalyNet int8 on tflite_tabular (esphome/esphome#23113).
+
+substitutions:
+  name: sample-tabular
+  friendly_name: "Sample Tabular Anomaly"
+  id_prefix: tab
+
+  revision: "0.1"
+  esphome_min_version: "2026.11.0"
+
+  # time
+  TZ: Europe/Zurich  # timezone
+  reboot_days_of_week: MON
+  reboot_hours: 5
+  reboot_minutes: 0
+  reboot_seconds: 0
+
+# esphome:
+  # name: ${name}
+  # friendly_name: ${friendly_name}
+  # platform: ESP32
+  # board: esp32-s3-devkitc-1
+
+logger:
+
+external_components: !include tflite_external_components.yaml
+
+tflite_tabular:
+  - id: ${id_prefix}_tab
+    # AnomalyNet int8 (Apache-2.0, eoinedge/AnomalyNet on Hugging Face): int8 [1, 32]
+    # in, the 32 last temperatures as (celsius - 50) / 20; int8 [1, 2] out, the
+    # logits [normal, anomaly].
+    model: samples/models/anomalynet_int8.tflite
+    on_result:
+      - lambda: |-
+          ESP_LOGI("tabular", "inference finished");
+
+packages:
+  # The audio component, fetched from the PR head until it is merged
+  - external_components:
+      - source: github://pr#23113
+        components: [tflite_tabular]
+        refresh: always
+
+  # Board Configuration (Mutually Exclusive)
+  - !include boards/board_freenove_esp32-s3-n8r8.yaml
+  # - !include boards/board_Seeed_Studio_XIAO_ESP32-S3_sense.yaml
+  # - !include boards/board_generic_esp32-s3-n16r8.yaml
+  # - !include boards/board_wrover_kit.yaml
+  # - !include boards/board_m5stack_psram.yaml
+  # - !include boards/board_esp32cam_aithinker.yaml #esp32_camera.yaml > power_down_pin must be enabled
+  # - !include boards/board_AI-On-The-Edge-Cam_Esp32-S3.yaml
+
+  # - !include debug_board.yaml
+
+  # Component-specific controls (comment to disable individual controls)
+  # - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
+  # - !include components/value_validator/value_validator_controls.yaml
+  # - !include components/flash_light_controller/flash_light_controller_controls.yaml
+  # - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
+  # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml
+  # - !include components/value_validator/value_validator_dial_controls.yaml
+
+  # camera configs
+  # - !include camera_options.yaml
+  # - !include esp32_camera.yaml
+  # - !include camera_webserver.yaml # generate_preview must be set to true is used
+
+  # network choice
+  - !include wifi.yaml
+  # - !include lan.yaml # only for AI-On-The-Edge-Cam_Esp32-S3.yaml + wifi must be disabled
+
+  # others
+  - !include globals.yaml
+  - !include switch_others.yaml
+  - !include sensor_others.yaml
+  - !include logger.yaml
+  - !include time.yaml
