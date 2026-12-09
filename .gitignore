@@ -45,3 +45,4 @@ dropbox_ignore.ps
 /tests/components/meter_reader_tflite/.esphome
 /tests/components/micro_wake_word/.esphome
 /tests/components/meter_reader_tflite/.esphome
+compile_all.bat
