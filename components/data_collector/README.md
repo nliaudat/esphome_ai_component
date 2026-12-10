@@ -96,7 +96,7 @@ The server runs as an unprivileged user whose UID/GID are set at build time with
   ```bash
   mkdir -p uploads && sudo chown 1000:1000 uploads
   ```
-- **Synology** (default `1026:100`): use the NAS user that owns `/volume1/docker/esphome-data-collector`. Find its IDs with `id <your-nas-user>`, then build with them:
+- **Synology** (default `1000:1000`): the folder `/volume1/docker/esphome-data-collector` must be writable by that UID/GID. To run as your own NAS user instead, find its IDs with `id <your-nas-user>` (often `1026:100`) and build with them:
   ```bash
   PUID=1026 PGID=100 docker-compose -f synology_container_compose.yaml up -d --build
   ```

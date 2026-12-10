@@ -1,4 +1,5 @@
 import hmac
+import io
 import math
 import os
 import re
@@ -9,6 +10,7 @@ from flask import Flask, Response, request, send_from_directory
 from markupsafe import escape
 import piexif
 import piexif.helper
+from PIL import Image
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
@@ -25,6 +27,10 @@ GALLERY_LIMIT = int(os.environ.get("GALLERY_LIMIT", 100))
 
 # Every JPEG starts with the SOI marker followed by another marker.
 JPEG_MAGIC = b"\xff\xd8\xff"
+
+# Largest image accepted, in pixels (guards against decompression bombs).
+MAX_IMAGE_PIXELS = int(os.environ.get("MAX_IMAGE_PIXELS", 4096 * 4096))
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 # Plain decimal number only: rejects "nan", "inf", exponents and signs.
 _CONFIDENCE_RE = re.compile(r"\d{1,3}(?:\.\d{1,6})?")
@@ -43,6 +49,25 @@ def _parse_confidence(raw):
         return None
     value = float(raw)  # nosemgrep: nan-injection -- input matched a digits-only regex above
     return value if math.isfinite(value) else None
+
+
+def _is_valid_jpeg(body):
+    """True if body is a complete JPEG that decodes without error.
+
+    The magic-byte check alone accepts truncated or garbage bodies; decoding
+    the whole image rejects them before anything is written to disk.
+    """
+    if not body.startswith(JPEG_MAGIC):
+        return False
+    try:
+        with Image.open(io.BytesIO(body)) as img:
+            if img.format != "JPEG":
+                return False
+            # load() decodes every scan; truncated data raises OSError.
+            img.load()
+    except Exception:  # PIL raises many types (OSError, SyntaxError, DecompressionBombError...)
+        return False
+    return True
 
 
 def _is_authorized(req, allow_basic=False):
@@ -126,11 +151,11 @@ def upload(device_id):
     if not device_id:
         return "Invalid device id", 400
 
-    # 2. Only accept a non-empty JPEG body (size is capped by MAX_CONTENT_LENGTH)
+    # 2. Only accept a complete, decodable JPEG (size is capped by MAX_CONTENT_LENGTH)
     # Written to disk below only after auth, the size cap and this JPEG check.
     body = request.get_data(cache=False)  # nosemgrep: request-data-write
-    if not body.startswith(JPEG_MAGIC):
-        return "Body must be a JPEG image", 400
+    if not _is_valid_jpeg(body):
+        return "Body must be a valid JPEG image", 400
 
     # Create device specific folder
     device_folder = os.path.join(UPLOAD_FOLDER, device_id)
