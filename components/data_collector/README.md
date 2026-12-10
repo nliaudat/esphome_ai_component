@@ -89,6 +89,20 @@ Create a folder on your NAS at `/volume1/docker/esphome-data-collector` (this ma
 #### 2. Configure & Run
 SSH into your NAS or use Portainer to run the stack.
 
+**Folder permissions (container does not run as root):**
+The server runs as an unprivileged user whose UID/GID are set at build time with `PUID` and `PGID`. The upload folder on the host must be owned by that user, or uploads fail with a permission error.
+
+- **Standard Docker** (default `1000:1000`):
+  ```bash
+  mkdir -p uploads && sudo chown 1000:1000 uploads
+  ```
+- **Synology** (default `1026:100`): use the NAS user that owns `/volume1/docker/esphome-data-collector`. Find its IDs with `id <your-nas-user>`, then build with them:
+  ```bash
+  PUID=1026 PGID=100 docker-compose -f synology_container_compose.yaml up -d --build
+  ```
+
+If you change `PUID`/`PGID` later, rebuild the image (`--build`).
+
 **For Synology Users:**
 Use `synology_container_compose.yaml`. This version uses `network_mode: host` and maps the entire `/volume1/docker/esphome-data-collector` directory.
 
@@ -131,6 +145,27 @@ data_collector:
 ```
 
 The server will automatically create a subfolder named after the prefix (e.g., `uploads/${id_prefix}/`) to store the images.
+
+#### 4. Viewing the Gallery
+The image gallery at `http://<server>:5123/` and the images under `/uploads/` are protected by the same `API_KEY`. When your browser asks for a login, enter any username and the API key as the password.
+
+Scripts can send the key as an `X-Api-Key` header, as `Authorization: Bearer <key>`, or embed it in the URL, for example with the data extractor's `--image_source`:
+
+```
+http://user:<API_KEY>@192.168.1.50:5123/uploads/<id_prefix>/<image>.jpg
+```
+
+#### 5. Server Options
+These optional environment variables can be added next to `API_KEY`:
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MAX_UPLOAD_BYTES` | `5242880` (5 MB) | Larger uploads are rejected with `413` |
+| `HOST` | `0.0.0.0` in Docker, `127.0.0.1` when run directly | Interface the server listens on |
+| `PORT` | `5123` | Port the server listens on |
+| `GALLERY_LIMIT` | `100` | Newest images shown per device in the gallery |
+
+Uploads must be JPEG images; any other body is rejected with `400`.
 
 ## 🛠️ Data Extractor Processing Pipeline
 

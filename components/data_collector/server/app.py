@@ -1,7 +1,11 @@
+import hmac
+import math
 import os
+import re
 import time
+from urllib.parse import quote
 
-from flask import Flask, request
+from flask import Flask, Response, request, send_from_directory
 from markupsafe import escape
 import piexif
 import piexif.helper
@@ -13,6 +17,18 @@ app = Flask(__name__)
 UPLOAD_FOLDER = "uploads"
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
+# Reject request bodies larger than this (Flask answers 413). Default 5 MB.
+app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("MAX_UPLOAD_BYTES", 5 * 1024 * 1024))
+
+# Newest images shown per device in the gallery.
+GALLERY_LIMIT = int(os.environ.get("GALLERY_LIMIT", 100))
+
+# Every JPEG starts with the SOI marker followed by another marker.
+JPEG_MAGIC = b"\xff\xd8\xff"
+
+# Plain decimal number only: rejects "nan", "inf", exponents and signs.
+_CONFIDENCE_RE = re.compile(r"\d{1,3}(?:\.\d{1,6})?")
+
 # Mandatory Authentication
 API_KEY = os.environ.get("API_KEY")
 if not API_KEY:
@@ -21,48 +37,104 @@ if not API_KEY:
     )
 
 
+def _parse_confidence(raw):
+    """Return the confidence as a finite float, or None if it is not a plain number."""
+    if not _CONFIDENCE_RE.fullmatch(raw):
+        return None
+    value = float(raw)  # nosemgrep: nan-injection -- input matched a digits-only regex above
+    return value if math.isfinite(value) else None
+
+
+def _is_authorized(req, allow_basic=False):
+    """Constant-time check of the X-Api-Key header or a Bearer token.
+
+    With allow_basic, HTTP Basic auth whose password is the API key is accepted
+    too (any username), so a browser can open the gallery with its login prompt.
+    """
+    client_key = req.headers.get("X-Api-Key", "")
+    auth_header = req.headers.get("Authorization", "")
+    key_ok = hmac.compare_digest(client_key.encode(), API_KEY.encode())
+    bearer_ok = hmac.compare_digest(auth_header.encode(), f"Bearer {API_KEY}".encode())
+    basic_ok = False
+    if allow_basic and req.authorization and req.authorization.type == "basic":
+        password = req.authorization.password or ""
+        basic_ok = hmac.compare_digest(password.encode(), API_KEY.encode())
+    return key_ok or bearer_ok or basic_ok
+
+
+def _login_required():
+    """401 that makes browsers show their login prompt."""
+    return Response(
+        "Login required", 401, {"WWW-Authenticate": 'Basic realm="ESPHome Data Collector"'}
+    )
+
+
 @app.route("/")
 def index():
-    images = sorted(os.listdir(UPLOAD_FOLDER), reverse=True)
+    if not _is_authorized(request, allow_basic=True):
+        return _login_required()
+
+    # Uploads live in one subfolder per device; older setups may have images
+    # directly in the uploads folder, shown under "(no device)".
+    groups = {}
+    for entry in os.scandir(UPLOAD_FOLDER):
+        if entry.is_dir():
+            groups[entry.name] = [
+                f"{entry.name}/{f.name}"
+                for f in os.scandir(entry.path)
+                if f.is_file() and f.name.endswith(".jpg")
+            ]
+        elif entry.is_file() and entry.name.endswith(".jpg"):
+            groups.setdefault("", []).append(entry.name)
+
     html = "<h1>Captured Images</h1>"
-    html += "<div style='display: flex; flex-wrap: wrap; gap: 10px;'>"
-    for img in images:
-        if img.endswith(".jpg"):
-            # Security: Escape filename to prevent XSS
-            safe_img = escape(img)
-            html += f"<div style='border: 1px solid #ccc; padding: 5px;'><a href='/uploads/{safe_img}'><img src='/uploads/{safe_img}' width='200'><br>{safe_img}</a></div>"
-    html += "</div>"
+    if not any(groups.values()):
+        html += "<p>No images yet.</p>"
+    for device in sorted(groups):
+        # Filenames start with collect_<timestamp>, so reverse order is newest first
+        images = sorted(groups[device], key=lambda path: path.rsplit("/", 1)[-1], reverse=True)
+        if not images:
+            continue
+        shown = images[:GALLERY_LIMIT]
+        # Security: Escape names to prevent XSS, quote them for URLs
+        title = escape(device) if device else "(no device)"
+        html += f"<h2>{title} <small>({len(shown)} of {len(images)} newest)</small></h2>"
+        html += "<div style='display: flex; flex-wrap: wrap; gap: 10px;'>"
+        for path in shown:
+            url = f"/uploads/{quote(path)}"
+            label = escape(path.rsplit("/", 1)[-1])
+            html += f"<div style='border: 1px solid #ccc; padding: 5px;'><a href='{url}'><img src='{url}' width='200' loading='lazy'><br>{label}</a></div>"
+        html += "</div>"
     return html
 
 
 @app.route("/uploads/<path:filename>")
 def uploaded_file(filename):
-    from flask import send_from_directory
-
+    if not _is_authorized(request, allow_basic=True):
+        return _login_required()
     return send_from_directory(UPLOAD_FOLDER, filename)
 
 
 @app.route("/api/upload/<device_id>", methods=["POST"])
 def upload(device_id):
+    # 1. Mandatory Authentication Check (before touching the filesystem)
+    if not _is_authorized(request):
+        return "Unauthorized", 401
+
     # Sanitize device_id to prevent directory traversal
     device_id = secure_filename(device_id)
+    if not device_id:
+        return "Invalid device id", 400
+
+    # 2. Only accept a non-empty JPEG body (size is capped by MAX_CONTENT_LENGTH)
+    # Written to disk below only after auth, the size cap and this JPEG check.
+    body = request.get_data(cache=False)  # nosemgrep: request-data-write
+    if not body.startswith(JPEG_MAGIC):
+        return "Body must be a JPEG image", 400
 
     # Create device specific folder
     device_folder = os.path.join(UPLOAD_FOLDER, device_id)
     os.makedirs(device_folder, exist_ok=True)
-
-    # 1. Mandatory Authentication Check
-    # Check X-Api-Key header
-    client_key = request.headers.get("X-Api-Key")
-    # Check Authorization header (Bearer token)
-    auth_header = request.headers.get("Authorization")
-
-    authorized = (client_key and client_key == API_KEY) or (
-        auth_header and auth_header == f"Bearer {API_KEY}"
-    )
-
-    if not authorized:
-        return "Unauthorized", 401
 
     try:
         # Extract headers provided by ESPHome Data Collector
@@ -75,21 +147,21 @@ def upload(device_id):
         # Create a descriptive filename
         # Format: collect_{timestamp}_{value}_{confidence}.jpg
         timestamp = int(time.time())
-        try:
-            conf_val = float(conf)
+        conf_val = _parse_confidence(conf)
+        if conf_val is not None:
             filename = f"collect_{timestamp}_{value}_{conf_val:.2f}.jpg"
-        except ValueError:
-            # Fallback for non-float confidence, ensuring safety
-            safe_conf = secure_filename(conf)
+        else:
+            # Fallback for non-numeric confidence, ensuring safety
+            safe_conf = secure_filename(conf)[:16] or "unknown"
             filename = f"collect_{timestamp}_{value}_{safe_conf}.jpg"
 
         filepath = os.path.join(device_folder, filename)
 
-        # Save the raw binary data from the request body
+        # Save the validated JPEG body
         with open(filepath, "wb") as f:
-            f.write(request.data)
+            f.write(body)
 
-        print(f"Saved {filepath} (Value: {value}, Conf: {conf})")
+        print(f"Saved {filepath} (Value: {value}, Conf: {conf_val})")
 
         # Inject Metadata if present
         metadata_json = request.headers.get("X-Meter-Json")
@@ -124,5 +196,6 @@ def upload(device_id):
 
 
 if __name__ == "__main__":
-    # Listen on all interfaces, port 5123
-    app.run(host="0.0.0.0", port=5123)
+    # Local runs listen on localhost only. The Docker image sets HOST=0.0.0.0
+    # so the published port / host network can reach the server.
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", 5123)))

@@ -2,7 +2,13 @@ version: '3.8'
 
 services:
   data-collector:
-    build: .
+    build:
+      context: .
+      args:
+        # Run as this UID/GID (not root). Must own ./uploads on the host:
+        #   mkdir -p uploads && sudo chown 1000:1000 uploads
+        PUID: ${PUID:-1000}
+        PGID: ${PGID:-1000}
     container_name: esphome-data-collector
     restart: unless-stopped
     ports:
