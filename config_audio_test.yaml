@@ -16,7 +16,7 @@ substitutions:
   id_prefix: mww
 
   revision: "0.1"
-  esphome_min_version: "2026.11.0"
+  esphome_min_version: "2026.12.0"
 
   # time
   TZ: Europe/Zurich  # timezone

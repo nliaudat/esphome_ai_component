@@ -12,7 +12,7 @@ substitutions:
   camera_jpeg_quality: 10
   camera_max_framerate: 1fps
   camera_idle_framerate: 0.1fps
-  esphome_min_version: "2026.11.0"
+  esphome_min_version: "2026.12.0"
 
   # time
   TZ: Europe/Zurich  # timezone
