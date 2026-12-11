@@ -26,7 +26,7 @@ Unlike other solutions that are standalone firmwares, this is a **native ESPHome
 ### 🚀 Reusable AI Core & Technical Excellence
 Beyond just a meter reader, this project provides a robust foundation for **any** ESP32 AI project:
 
-*   **`tflite_micro_runtime`**: A standalone, reusable TFLite Micro runtime supporting **image** (single-shot) and **audio** (streaming) model types, with local/remote model fetching, CRC32 verification, and configuration read from the model itself (an optional `.txt` report can add metadata). `meter_reader_tflite` references a runtime entry by ID; the loader/debug/op/memory/output building blocks are auto-loaded.
+*   **`tflite_micro_runtime`**: A standalone, reusable TFLite Micro runtime supporting **image** (single-shot) and **audio** (streaming) model types, with local/remote model fetching, CRC32 verification, and configuration read from the model itself. `meter_reader_tflite` references a runtime entry by ID; the loader/debug/op/memory/output building blocks are auto-loaded.
 *   **Memory Safe & Optimized**: Written in modern **Safe C++**. We use `std::span`, zero-copy buffers, and `esp-nn` hardware acceleration to squeeze every drop of performance while preventing crashes and memory leaks.
 *   **Production Ready**: Designed for 24/7 operation with robust error handling and watchdog protections.
 
@@ -51,7 +51,7 @@ The repository allows you to use specific components based on your needs:
 | **[value_validator](./components/value_validator)** | Robust validation engine for meter readings. Eliminates outliers, tracks history, prevents impossible value jumps, and supports dial-aware digit correction when combined with `analog_gauge_reader_runner` (or the legacy reader). Outputs float values when either reader is active. Publishes a separate `validated_value_sensor` (only on accept) while the raw value_sensor always shows raw digits. |
 | **[esp32_camera_utils](./components/esp32_camera_utils)** | Powerful image processing utilities. Handles cropping, scaling, rotation (JPEG/Raw), and format conversion using `esp_new_jpeg` library. |
 | **`tflite_micro_runtime`** | TFLite Micro runtime for **image** and **audio** models: tensor arena, op resolver, interpreter, input preprocessing and output post-processing. Declare one entry per model and reference it by ID. Fetched as an external component (see [Installation](#1-installation)). |
-| **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), verifies it (CRC32) and parses the optional `.txt` metadata report; the debug helper adds the optional model debug sensors/text. |
+| **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), and verifies it (CRC32); the debug helper adds the optional model debug sensors/text. |
 | **`tflite_model_source`** / **`tflite_model_io`** / **`tflite_op_processor`** / **`tflite_memory_handler`** / **`tflite_output_processor`** | Auto-loaded building blocks of the runtime (source resolution, model file reading, operator registration/ESP-NN kernels, arena sizing, output decoding). |
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
@@ -127,42 +127,18 @@ esphome compile config.yaml
 
 ### 1. Installation
 
-> **ESPHome version: 2026.12.0 or newer** (the `esphome_min_version` in the configs; tested on 2026.12.0b2). `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) needs [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`), which is not in the 2026.11 releases: there it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`.
+> **ESPHome version: 2026.12.0 or newer** (the `esphome_min_version` in the configs; tested on 2026.12.0b3). `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) needs [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`), which is not in the 2026.11 releases: there it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`.
 
 ***A detailed procedure for setting up is available in [wiki/setup page](https://github.com/nliaudat/esphome_ai_component/wiki/Setup)***
 
-Add the components to your ESPHome configuration:
+Add the repository to your ESPHome configuration:
 
 ```yaml
 external_components:
-  - source:
-      type: git
-      url: https://github.com/nliaudat/esphome_ai_component
-      ref: next
-    components:
-      # Choose the reader type you need:
-      - meter_reader_tflite   # AI-powered digit recognition
-      # - ssocr_reader_runner # Seven-segment OCR (no AI)
-      # - analog_gauge_reader_runner  # Analog gauge/dial reader (no AI)
-
-      # Supporting components:
-      - value_validator       # Validation engine (recommended)
-      - esp32_camera_utils    # Image processing utilities
-      - flash_light_controller
-      - data_collector        # Optional: For collecting training data
-
-      # TFLite stack (copies of the ESPHome PRs, see components/VENDORED.md):
-      # the model runtime plus the components it auto-loads.
-      - tflite_micro_runtime  # Required for meter_reader_tflite
-      - tflite_model_source
-      - tflite_op_processor
-      - tflite_memory_handler
-      - tflite_output_processor
-      - tflite_model_loader
-      - tflite_model_debug
-      - tflite_model_io
-      - tflite_invoke_lock
+  - source: github://nliaudat/esphome_ai_component@next
 ```
+
+That is all: no component list is needed. ESPHome only compiles the components your configuration uses, and each one loads what it needs (`meter_reader_tflite` brings `esp32_camera_utils`; `tflite_micro_runtime` brings the whole TFLite stack). The repository also ships copies of the components submitted to ESPHome (see [components/VENDORED.md](./components/VENDORED.md)); their copies of `camera` and `camera_encoder` replace ESPHome's built-in ones, which ESPHome reports as "External components are overriding built-in components".
 
 ### 2. Basic Configuration
 
@@ -216,11 +192,7 @@ The two `*_runner` readers use the camera components submitted to ESPHome, which
 
 ```yaml
 external_components:
-  - source:
-      type: git
-      url: https://github.com/nliaudat/esphome_ai_component
-      ref: next
-    components: [ssocr_reader_runner, value_validator, camera, camera_decoder, seven_segment_ocr]
+  - source: github://nliaudat/esphome_ai_component@next
 
 camera_decoder:
   id: my_decoder
@@ -251,11 +223,7 @@ ssocr_reader_runner:
 
 ```yaml
 external_components:
-  - source:
-      type: git
-      url: https://github.com/nliaudat/esphome_ai_component
-      ref: next
-    components: [analog_gauge_reader_runner, value_validator, camera, camera_decoder, gauge_needle_detector]
+  - source: github://nliaudat/esphome_ai_component@next
 
 camera_decoder:
   id: my_decoder

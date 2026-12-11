@@ -48,11 +48,11 @@ automatically:
 Requirements
 ------------
 
-- ESPHome **2026.12** or later (the component alone also builds on 2026.11).
+- ESPHome **2026.12** or later.
 - ESP32 target (the component is ``only_on_esp32``).
-- The model buffer is emitted with 16-byte alignment. ESPHome 2026.12 uses the
-  ``align`` parameter of ``progmem_array()`` (upstream :pr:`22620`) for this; on
-  2026.11 the component emits the equivalent ``alignas(16)`` declaration.
+- The model buffer is emitted 16-byte aligned with the ``align`` parameter of
+  ``progmem_array()`` (upstream :pr:`22620`, in ESPHome 2026.12), because TFLM
+  reads it in place as a flatbuffer. ESPHome 2026.11 does not have ``align``.
 
 Installation
 ------------
@@ -65,23 +65,12 @@ layer (``on_result``):
 .. code-block:: yaml
 
     external_components:
-      - source:
-          type: git
-          url: https://github.com/nliaudat/esphome_ai_component
-          ref: next
-        components:
-          - tflite_micro_runtime
-          - tflite_model_source
-          - tflite_op_processor
-          - tflite_memory_handler
-          - tflite_output_processor
-          - tflite_model_loader
-          - tflite_model_debug
-          - tflite_model_io
-          - tflite_invoke_lock
+      - source: github://nliaudat/esphome_ai_component@next
 
-``tflite_micro_runtime`` auto-loads the other eight, so none of these entries is
-needed once the components ship inside ESPHome.
+Do not list the components: ``tflite_micro_runtime`` (or a model kind such as
+``tflite_image``) auto-loads the other eight. A ``components:`` list would hide
+them, because ESPHome then loads nothing else from that source. Once the
+components ship inside ESPHome, the entry is not needed at all.
 
 Configuration
 -------------
@@ -140,13 +129,11 @@ may also be written as a mapping:
       - ``model: "https://example.com/models/digit.json"`` — any URL that does
         not end in ``.tflite`` is read as a JSON object with a ``model`` field
 
-A companion ``.txt`` report is **optional**. The input shape, data type,
-channel count, operator list and an arena estimate are read from the ``.tflite``
-file itself, so a model works without any report. When one does sit next to the
-model (or next to the downloaded model) it is used to fill in values the model
-cannot supply, such as ``output_processing``, ``scale_factor`` or a hand-tuned
-``tensor_arena_size``. For HTTP sources the report URL is derived by replacing
-``.tflite`` with ``.txt``.
+Everything the runtime needs is read from the ``.tflite`` file itself: the
+input shape, data type, channel count, operator list and an arena estimate. A
+``.txt`` report next to the model is not read. Values the model cannot supply,
+such as ``output_processing`` or ``scale_factor``, are set in YAML on the kind
+entry, and a hand-tuned arena with ``tensor_arena_size``.
 
 Configuration variables
 -----------------------
@@ -157,8 +144,8 @@ Configuration variables
 - **model** (*Required*): Model source (see `Model sources`_).
 - **tensor_arena_size** (*Optional*): Tensor arena size, e.g. ``"110KB"``.
   Range 8 KB–2000 KB. For image models it defaults to an estimate computed from
-  the model's peak activations; for audio models it comes from the optional
-  ``.txt`` report or the C++ defaults.
+  the model's peak activations; the device then measures what the model needs
+  and allocates that.
 - **debug** (*Optional*, boolean): Enable verbose model logging. Defaults to
   ``false``.
 
@@ -221,18 +208,15 @@ These keys belong to the ``tflite_image`` kind entry, not to the runtime.
 Auto-detection
 --------------
 
-Values are resolved in this order (later wins):
+Values come from two places:
 
-1. Filename conventions (only for image models without a ``.txt`` report).
-2. The optional ``.txt`` report, when present and not stale. It only adds values
-   the model cannot provide (``output_processing``, ``scale_factor``,
-   ``normalize``, ``invert``, an explicit arena size, audio parameters).
-3. The model's own input tensor, which is authoritative for the input shape,
+1. The model's own input tensor, which is authoritative for the input shape,
    data type and channel count (and for ``feature_count`` on audio models).
-4. The YAML values above.
+2. The YAML values above, for what the model cannot provide
+   (``output_processing``, ``scale_factor``, ``normalize``, ``invert``, the
+   arena size, audio parameters). Without them, the documented defaults apply.
 
-No ``.txt`` report is required — without one, everything that matters for
-loading and inference comes from the model itself.
+Neither the file name nor a ``.txt`` report next to the model is read.
 
 An image model whose input is not ``[1, H, W, C]``, an audio model whose input
 is not ``[1, frames, features]``, or a model that needs an operator missing from
@@ -245,7 +229,7 @@ Model caching
 - ``github://`` sources are cloned into the ESPHome external-components cache
   and re-fetched when their ``refresh`` interval expires.
 - HTTP sources are downloaded into the shared external-files cache; a ``304``
-  revalidation keeps both the model and its matching ``.txt`` report.
+  revalidation keeps the cached model.
 - The model is verified against the CRC32 computed at build time before the
   interpreter is created.
 

@@ -174,13 +174,6 @@ a ``camera_decoder``, whose output buffer can be reserved once at boot:
 
 .. code-block:: yaml
 
-    external_components:
-      - source:
-          type: git
-          url: https://github.com/nliaudat/esphome_ai_component
-          ref: next
-        components: [camera, camera_decoder]   # copies of esphome#22767
-
     camera_decoder:
       id: meter_decoder
       output_type: RGB888

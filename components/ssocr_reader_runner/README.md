@@ -71,6 +71,6 @@ frame is logged and the sensors keep their last state.
 ## Requirements
 
 - ESPHome 2026.12 or later.
-- `camera`, `camera_decoder` and `seven_segment_ocr`, which this repository
-  ships until their ESPHome PRs are merged (see `../VENDORED.md`); list them in
-  the same `external_components` source as `ssocr_reader_runner`.
+- `camera`, `camera_decoder` and `seven_segment_ocr`, which this repository ships until their ESPHome PRs are merged
+  (see `../VENDORED.md`). The repository's `external_components` source, with
+  no `components:` list, provides them.

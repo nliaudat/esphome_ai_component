@@ -40,12 +40,12 @@ class FlashlightCoordinator {
 
   // Helpers
   void capture_preview_sequence(std::function<void()> frame_request_callback);
-  bool is_active() const { return scheduled_ || (controller_ && controller_->is_active()); }
+  bool is_active() const { return this->scheduled_ || (this->controller_ && this->controller_->is_active()); }
 
   // Setters required for logic
-  void set_request_frame_callback(std::function<void()> cb) { request_frame_callback_ = cb; }
+  void set_request_frame_callback(std::function<void()> cb) { this->request_frame_callback_ = cb; }
 
-  void set_debug(bool debug) { debug_ = debug; }
+  void set_debug(bool debug) { this->debug_ = debug; }
 
  private:
   Component *parent_{nullptr};

@@ -13,6 +13,9 @@ from esphome.core import CORE
 CONF_CAMERA_ID = "camera_id"
 
 DEPENDENCIES = ["esp32_camera"]
+# Same C++ namespace, class names and USE_ define as `ssocr_reader`, so the two
+# cannot be compiled into one firmware.
+CONFLICTS_WITH = ["ssocr_reader"]
 # sensor: publishes value/confidence sensors via sensor.sensor_schema().
 # light: flashlight_coordinator.h unconditionally includes light_state.h.
 AUTO_LOAD = ["esp32_camera_utils", "sensor", "light"]

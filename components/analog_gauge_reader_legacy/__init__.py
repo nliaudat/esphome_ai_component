@@ -19,6 +19,9 @@ import esphome.final_validate as fv
 from esphome.types import ConfigType
 
 DEPENDENCIES = ["esp32_camera"]
+# Same C++ namespace, class names and USE_ define as `analog_gauge_reader`, so the two
+# cannot be compiled into one firmware.
+CONFLICTS_WITH = ["analog_gauge_reader"]
 AUTO_LOAD = ["esp32_camera_utils"]
 
 analog_gauge_reader_ns = cg.esphome_ns.namespace("analog_gauge_reader")

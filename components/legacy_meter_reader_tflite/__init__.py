@@ -148,9 +148,10 @@ async def to_code(config):
     crc32_val = zlib.crc32(model_data) & 0xFFFFFFFF
     cg.add_define("MODEL_CRC32", HexInt(crc32_val))
 
-    # Create a progmem array for the model data
+    # Create a progmem array for the model data. GetModel() reads it in place as a
+    # flatbuffer, so it must be 16-byte aligned (align= needs ESPHome 2026.12, esphome#22620).
     rhs = [HexInt(x) for x in model_data]
-    prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs)
+    prog_arr = cg.progmem_array(config[CONF_RAW_DATA_ID], rhs, align=16)
 
     cg.add(var.set_model(prog_arr, len(model_data)))
     cg.add(var.set_confidence_threshold(config[CONF_CONFIDENCE_THRESHOLD]))

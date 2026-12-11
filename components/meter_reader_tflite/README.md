@@ -17,7 +17,7 @@ Model configuration is handled by the **`tflite_micro_runtime`** component. You 
 tflite_micro_runtime:
   - id: my_digit_model
     model: "models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite"
-    # Input shape / arena size read from the model (optional .txt report for extra metadata)
+    # Input shape / arena size read from the model
     # Optional overrides:
     # tensor_arena_size: "110KB"
     # compressed: true      # smaller in flash, see "Compressed models" below
@@ -78,7 +78,7 @@ tflite_micro_runtime:
 ([n-serrette/esphome_sd_card](https://github.com/n-serrette/esphome_sd_card))
 mounts the card. `file` is the same model on the build machine: the firmware
 keeps only its path, size and CRC32, and the build still uses the file for the
-operator check and `.txt` auto-configuration.
+operator check and the arena estimate.
 
 The card must be mounted before the runtime loads the model (the runtime sets up
 after components of default priority, so `sd_mmc_card` is ready). On load the file
@@ -173,13 +173,6 @@ By default the component decodes JPEG frames itself. With `decoder_id` it uses a
 output buffer can be reserved once at boot rather than allocated for every frame.
 
 ```yaml
-external_components:
-  - source:
-      type: git
-      url: https://github.com/nliaudat/esphome_ai_component
-      ref: next
-    components: [camera, camera_decoder] # copies of esphome#22767
-
 camera_decoder:
   id: meter_decoder
   output_type: RGB888 # required

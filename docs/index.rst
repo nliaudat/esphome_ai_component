@@ -31,34 +31,17 @@ Installation
 
 Requires ESPHome **2026.12** or later.
 
-The TFLite stack is split into nine components submitted to ESPHome. Until
-their pull requests are merged, this repository ships a copy of each one (see
-``components/VENDORED.md``), so they load from the same ``source`` as the
-project components. The runtime auto-loads the other eight.
-
 .. code-block:: yaml
 
     external_components:
-      # Project components
-      - source:
-          type: git
-          url: https://github.com/nliaudat/esphome_ai_component
-          ref: next
-        components:
-          - meter_reader_tflite
-          - value_validator
-          - esp32_camera_utils
-          - flash_light_controller
-          # TFLite stack: the runtime plus the components it auto-loads
-          - tflite_micro_runtime
-          - tflite_model_source
-          - tflite_op_processor
-          - tflite_memory_handler
-          - tflite_output_processor
-          - tflite_model_loader
-          - tflite_model_debug
-          - tflite_model_io
-          - tflite_invoke_lock
+      - source: github://nliaudat/esphome_ai_component@next
+
+No component list is needed: ESPHome only compiles the components the
+configuration uses, and each one loads what it needs (``tflite_micro_runtime``
+brings the eight other TFLite components). Until their pull requests are
+merged, the repository ships copies of the components submitted to ESPHome
+(see ``components/VENDORED.md``); its copies of ``camera`` and
+``camera_encoder`` replace ESPHome's built-in ones.
 
 The repository's root test configurations also load the copies of the camera
 components submitted to ESPHome: ``config.yaml`` uses ``camera_decoder``

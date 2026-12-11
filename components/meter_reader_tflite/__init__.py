@@ -217,7 +217,18 @@ def _camera_frame_size(camera_id):
 
 
 def _final_validate(config):
-    """Check that the referenced decoder delivers what the image pipeline reads."""
+    """Check the referenced model runtime and decoder."""
+    # The meter runs one inference per digit, in a batch, while holding its model
+    # lock. An on_result automation on the same runtime breaks that: a pending
+    # result makes the next digits of the batch fail, and an automation that
+    # unloads the model would wait on the lock the batch holds.
+    runtime = fv.get_declaring_config(config[CONF_MODEL])
+    if runtime.get("on_result"):
+        raise cv.Invalid(
+            "meter_reader_tflite cannot use a tflite_micro_runtime that has "
+            "on_result: remove on_result, or use the meter's value_sensor",
+            path=[CONF_MODEL],
+        )
     if CONF_DECODER_ID not in config:
         return config
     decoder = fv.get_declaring_config(config[CONF_DECODER_ID])
