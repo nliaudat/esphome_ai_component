@@ -24,6 +24,7 @@ This project provides a modular framework for running TensorFlow Lite Micro mode
     analog_gauge_reader_legacy
     camera_layer_next
     esp_nn_s3_kernels
+    calibration
 
 Installation
 ------------

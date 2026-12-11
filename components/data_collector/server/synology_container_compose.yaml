@@ -2,7 +2,13 @@ version: '3.8'
 
 services:
   esphome-data-collector:
-    build: .
+    build:
+      context: .
+      args:
+        # Run as this UID/GID (not root). Use the NAS user that owns
+        # /volume1/docker/esphome-data-collector, or that can write to it (check with `id <user>`).
+        PUID: ${PUID:-1000}
+        PGID: ${PGID:-1000}
     container_name: esphome-data-collector
     network_mode: 'host'
     restart: unless-stopped
