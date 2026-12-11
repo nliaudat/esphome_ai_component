@@ -57,6 +57,11 @@ static jpeg_rotate_t normalize_rotation(float rotation, bool &needs_software) {
 }
 
 // E2: pin a single byte-order contract for the 3-channel model input.
+// Integer luminance (BT.601), the same in every grayscale path: Y = (R*77 + G*150 + B*29) >> 8.
+static inline uint8_t luma(uint8_t r, uint8_t g, uint8_t b) {
+  return static_cast<uint8_t>((r * 77 + g * 150 + b * 29) >> 8);
+}
+
 // Colour contract (the two swaps below cancel, and are required):
 //   - The JPEG decoder (JPEG_PIXEL_FORMAT_RGB888) emits R,G,B in memory (index 0 = R).
 //     This was observed on a device with a fixed white balance; see also the disabled swap in decode_jpeg().
@@ -67,6 +72,8 @@ static jpeg_rotate_t normalize_rotation(float rotation, bool &needs_software) {
 // Despite its name this function therefore produces BGR memory. Do NOT remove it or "fix" the name's
 // meaning without retraining the models or changing input_order accordingly.
 // Grayscale models skip this swap and read the decoder's R,G,B directly (see the luma conversions).
+// split_image_in_zone() does not call it: it gets the same B,G,R model input by swapping each sampled
+// pixel in arrange_channels() (swap_rb_output_), which avoids a pass over the whole frame.
 static void ensure_rgb_order(uint8_t *pixels, size_t pixel_count) {
   if (pixels == nullptr)
     return;
@@ -491,6 +498,8 @@ ImageProcessor::ImageProcessor(const ImageProcessorConfig &config) : config_(con
   }
 #endif
 
+  this->swap_rb_output_ = this->config_.input_order == "BGR";
+
   if (this->config_.pixel_format == "RGB888") {
     this->bytes_per_pixel_ = 3;
   } else if (this->config_.pixel_format == "RGB565") {
@@ -658,18 +667,20 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
   ESP_LOGD(TAG, "Image Processing Start. PSRAM Free: %zu KB (Threshold: %zu KB). Format: %s", free_spiram / 1024,
            SPIRAM_RESERVE_THRESHOLD / 1024, this->config_.pixel_format.c_str());
 
+  // Low memory skips the optional full-frame copies (preview, grayscale master). A JPEG frame is still
+  // decoded once: decoding it per zone would need the same full-frame buffer for every zone.
   bool low_memory = false;
   if (free_spiram > 0) {
     // PSRAM available - check if below threshold
     low_memory = (free_spiram < SPIRAM_RESERVE_THRESHOLD);
     if (low_memory) {
-      ESP_LOGW(TAG, "Low PSRAM detected, using zone-by-zone processing");
+      ESP_LOGW(TAG, "Low PSRAM detected, skipping the preview and grayscale frame copies");
     }
   } else {
     // No PSRAM - check internal RAM (ESP32 without PSRAM)
     low_memory = (free_internal < INTERNAL_RESERVE_THRESHOLD);
     if (low_memory) {
-      ESP_LOGW(TAG, "Low internal RAM detected, using zone-by-zone processing");
+      ESP_LOGW(TAG, "Low internal RAM detected, skipping the preview and grayscale frame copies");
     }
   }
 
@@ -682,9 +693,8 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
     is_actually_jpeg = true;
   }
 
-  // Decide if we should decode once
-  // Use master buffer for JPEG if memory is available, otherwise process zone-by-zone
-  if (is_actually_jpeg && !low_memory) {
+  // A JPEG frame is always decoded once into the master buffer: the raw path below cannot read JPEG data.
+  if (is_actually_jpeg) {
     use_master_buffer = true;
 
     const uint8_t *jpeg_data = image_data.data();
@@ -783,78 +793,61 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
 
   // PREVIEW CACHING LOGIC
   const uint8_t *processing_source_ptr = nullptr;
+  bool frame_needs_rb_swap = false;
 
   if (use_master_buffer && master_decoded_buffer) {
-    // E2 (B1): decoder R,G,B -> B,G,R in memory for 3-channel models (matches the BGR training data), via the
-    // same shared helper used by process_jpeg_zone_to_buffer. See ensure_rgb_order() for the colour contract.
-    // Skip for grayscale models (model_channels == 1) since arrange_channels()
-    // computes luminance from R,G,B which is order-independent.
-    if (master_channels == 3 && this->config_.model_channels >= 3) {
-      ensure_rgb_order(master_decoded_buffer.get(),
-                       static_cast<size_t>(master_width) * static_cast<size_t>(master_height));
-    }
+    // 3-channel models get B,G,R (the BGR training data, see ensure_rgb_order() for the colour contract).
+    // The frame stays in decoder order R,G,B: arrange_channels() swaps each sampled pixel instead
+    // (swap_rb_output_), which skips a pass over the whole frame. Grayscale models need no swap.
+    frame_needs_rb_swap = master_channels == 3 && this->config_.model_channels >= 3;
 
-    // Convert master buffer to grayscale when model expects 1 channel
-    // This handles the case where pixel_format is GRAYSCALE but the camera
-    // outputs JPEG data (ESPHome converts GRAYSCALE to JPEG when jpeg_quality != 0).
-    // The JPEG has JPEG_SUBSAMPLE_GRAY (no chrominance data), so R=G=B and
-    // conversion is a simple byte copy of every 3rd byte.
-    // This saves 2/3rds of buffer memory and uses the correct grayscale
-    // processing path for zone extraction.
-    JpegBufferPtr gray_master_buffer;
-    if (master_channels == 3 && this->config_.model_channels == 1) {
-      size_t pixel_count = master_width * master_height;
-      size_t gray_size = pixel_count;
-      gray_master_buffer = allocate_jpeg_buffer(gray_size);
-      if (gray_master_buffer) {
-        uint8_t *src = master_decoded_buffer.get();
-        uint8_t *dst = gray_master_buffer.get();
-        for (size_t i = 0; i < pixel_count; i++) {
-          size_t idx = i * 3;
-          // Decoder memory is R,G,B here: the swap in ensure_rgb_order() is not applied for grayscale models
-          uint8_t r = src[idx];
-          uint8_t g = src[idx + 1];
-          uint8_t b = src[idx + 2];
-          // Fast integer luminance: Y = (R*77 + G*150 + B*29) >> 8
-          dst[i] = (r * 77 + g * 150 + b * 29) >> 8;
-        }
-        // Replace master buffer with grayscale version
-        master_decoded_buffer = std::move(gray_master_buffer);
-        master_channels = 1;
-        ESP_LOGD(TAG, "Converted master buffer to grayscale: %dx%d (%zu bytes)", master_width, master_height,
-                 gray_size);
-      } else {
-        ESP_LOGW(TAG, "Failed to allocate grayscale master buffer, using RGB888");
-      }
-    }
-
-    if (this->config_.cache_preview_image) {
-      // Copy the master buffer for preview (don't release - we still need it for zone processing)
-      size_t buf_len = master_width * master_height * master_channels;
+    // Grayscale models read R,G,B and convert each sampled pixel (arrange_channels), so no grayscale
+    // copy of the whole frame is made.
+    if (this->config_.cache_preview_image && !low_memory) {
+      // The preview shows what the models see: B,G,R for 3-channel models, grayscale for 1-channel ones.
+      const bool gray_preview = master_channels == 3 && this->config_.model_channels == 1;
+      const int preview_channels = gray_preview ? 1 : master_channels;
+      const size_t pixel_count = static_cast<size_t>(master_width) * static_cast<size_t>(master_height);
+      const size_t buf_len = pixel_count * preview_channels;
       auto preview_buf = allocate_image_buffer(buf_len);
       if (preview_buf) {
-        memcpy(preview_buf->get(), master_decoded_buffer.get(), buf_len);
+        const uint8_t *src = master_decoded_buffer.get();
+        uint8_t *dst = preview_buf->get();
+        if (gray_preview) {
+          for (size_t i = 0; i < pixel_count; i++, src += 3)
+            dst[i] = luma(src[0], src[1], src[2]);
+        } else if (frame_needs_rb_swap) {
+          for (size_t i = 0; i < pixel_count; i++, src += 3, dst += 3) {
+            dst[0] = src[2];
+            dst[1] = src[1];
+            dst[2] = src[0];
+          }
+        } else {
+          memcpy(dst, src, buf_len);
+        }
 
         std::shared_ptr<RotatedPreviewImage> cached_img(
             new RotatedPreviewImage(std::move(preview_buf), buf_len, master_width, master_height,
-                                    (master_channels == 1) ? PIXFORMAT_GRAYSCALE : PIXFORMAT_RGB888));
+                                    gray_preview || master_channels == 1 ? PIXFORMAT_GRAYSCALE : PIXFORMAT_RGB888));
         this->last_processed_image_ = cached_img;
       }
     }
 
     // Process zones directly from the master buffer.
-    // If grayscale conversion was done above, master_channels == 1 and
-    // the grayscale processing path will be used for zone extraction.
     processing_source_ptr = master_decoded_buffer.get();
   }
 
   // Process Zones from Master Buffer (or Source if not JPEG/Mastered)
+  // The master frame is in decoder order R,G,B: flip the configured output order for this frame only.
+  const bool base_swap_rb = this->swap_rb_output_;
+  if (frame_needs_rb_swap)
+    this->swap_rb_output_ = !base_swap_rb;
+  const size_t required_size = get_required_buffer_size();
   bool all_zones_successful = true;
   for (const auto &zone : effective_zones) {
     ProcessResult result;
     bool crop_success = false;
 
-    size_t required_size = get_required_buffer_size();
     if (required_size == 0)
       continue;
 
@@ -923,6 +916,8 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
       result.data = std::move(out_buf);
       result.size = required_size;
       results.push_back(std::move(result));
+      // out_buf was moved into the result: read the zone back from there.
+      [[maybe_unused]] const uint8_t *zone_pixels = results.back().data ? results.back().data->get() : nullptr;
 
 #if defined(DEBUG_ESP32_CAMERA_UTILS) || defined(DEBUG_METER_READER_TFLITE) || \
     defined(DEBUG_OUT_PROCESSED_IMAGE_TO_SERIAL)
@@ -934,7 +929,7 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
         int h = this->config_.model_height;
         int c = this->config_.model_channels;
         ESP_LOGI(TAG, "ZONE_ANALYSIS:zone%zu:%dx%dx%d:normalized=false", results.size() + 1, w, h, c);
-        const uint8_t *pixel_data = out_buf ? out_buf->get() : nullptr;
+        const uint8_t *pixel_data = zone_pixels;
         if (pixel_data && w > 0 && h > 0) {
           float min_val = 1e9f, max_val = -1e9f;
           double sum = 0.0;
@@ -966,6 +961,8 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
       all_zones_successful = false;
     }
   }
+
+  this->swap_rb_output_ = base_swap_rb;
 
   if (!all_zones_successful) {
     this->stats_.failed_frames++;
@@ -1136,8 +1133,7 @@ bool ImageProcessor::process_jpeg_zone_to_buffer(std::shared_ptr<camera::CameraI
         uint8_t r = rgb_buf[idx];
         uint8_t g = rgb_buf[idx + 1];
         uint8_t b = rgb_buf[idx + 2];
-        // Fast integer luminance: Y = (R*77 + G*150 + B*29) >> 8
-        gray_buf[i] = (r * 77 + g * 150 + b * 29) >> 8;
+        gray_buf[i] = luma(r, g, b);
       }
 
       // Free the 3-channel buffer
@@ -1911,35 +1907,27 @@ bool ImageProcessor::process_yuv422_crop_and_scale_to_uint8(const uint8_t *input
 
 void ImageProcessor::arrange_channels(float *output, uint8_t r, uint8_t g, uint8_t b, int output_channels,
                                       bool normalize) const {
+  const float scale = normalize ? 1.0f / 255.0f : 1.0f;
   if (output_channels >= 3) {
-    if (this->config_.input_order == "BGR") {
-      output[0] = normalize ? b / 255.0f : b;
-      output[1] = normalize ? g / 255.0f : g;
-      output[2] = normalize ? r / 255.0f : r;
-    } else {  // Default to RGB
-      output[0] = normalize ? r / 255.0f : r;
-      output[1] = normalize ? g / 255.0f : g;
-      output[2] = normalize ? b / 255.0f : b;
-    }
+    if (this->swap_rb_output_)
+      std::swap(r, b);
+    output[0] = r * scale;
+    output[1] = g * scale;
+    output[2] = b * scale;
   } else if (output_channels == 1) {
-    float gray = 0.299f * r + 0.587f * g + 0.114f * b;
-    output[0] = normalize ? gray / 255.0f : gray;
+    output[0] = luma(r, g, b) * scale;
   }
 }
 
 void ImageProcessor::arrange_channels(uint8_t *output, uint8_t r, uint8_t g, uint8_t b, int output_channels) const {
   if (output_channels >= 3) {
-    if (this->config_.input_order == "BGR") {
-      output[0] = b;
-      output[1] = g;
-      output[2] = r;
-    } else {  // Default to RGB
-      output[0] = r;
-      output[1] = g;
-      output[2] = b;
-    }
+    if (this->swap_rb_output_)
+      std::swap(r, b);
+    output[0] = r;
+    output[1] = g;
+    output[2] = b;
   } else if (output_channels == 1) {
-    output[0] = static_cast<uint8_t>(0.299f * r + 0.587f * g + 0.114f * b);
+    output[0] = luma(r, g, b);
   }
 }
 

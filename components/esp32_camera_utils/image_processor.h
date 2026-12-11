@@ -249,6 +249,8 @@ class ImageProcessor {
   FrameStats last_frame_stats_;
   mutable std::mutex processing_mutex_;
   int bytes_per_pixel_{0};
+  // arrange_channels() writes B,G,R instead of R,G,B (input_order BGR, flipped while a frame in decoder order is cut)
+  bool swap_rb_output_{false};
 
   // Static buffer pool shared across all ImageProcessor instances
   static BufferPool buffer_pool_;
