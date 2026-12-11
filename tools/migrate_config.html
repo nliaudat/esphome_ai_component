@@ -92,9 +92,29 @@
             </label>
         </div>
         <div class="muted">
-            With GitHub or a local folder, the source is a single entry with no
+            With GitHub or a local folder, this repository becomes a single entry with no
             <code>components:</code> list: the components a configuration uses, and the
-            ones they need, are loaded automatically.
+            ones they need, are loaded automatically. Sources of other repositories are kept.
+        </div>
+        <div class="toolbar" style="margin-top:12px">
+            <label>Camera sensor:
+                <select id="sensor">
+                    <option value="">Unknown</option>
+                    <option value="1600x1200">OV2640 (1600x1200)</option>
+                    <option value="2048x1536">OV3660 (2048x1536)</option>
+                    <option value="2592x1944">OV5640 (2592x1944)</option>
+                </select>
+            </label>
+            <label><code>esp32_camera</code> resolution:
+                <input type="text" id="resolution" placeholder="e.g. 640x480" size="12">
+            </label>
+        </div>
+        <div class="muted">
+            Only used to convert an old <code>camera_window</code>: its numbers were full-sensor
+            pixels, the new <code>esp32_camera: window:</code> is in pixels of
+            <code>esp32_camera.resolution</code>. With both set, the window is scaled to keep the same
+            area; otherwise the numbers are kept and flagged. The resolution is read from the
+            <code>esp32_camera:</code> block when it is in this file.
         </div>
     </div>
 
@@ -366,10 +386,25 @@ function migrate(text, opts) {
             ? ['external_components:', `  - source: ${opts.source === 'github-next' ? GITHUB_NEXT_SOURCE : GITHUB_SOURCE}`]
             : ['external_components:', '  - source:', '      type: local', `      path: ${opts.localPath || 'components'}`];
         const ext = segsOf('external_components');
-        if (ext.length) {
-            ext[0].lines = newLines;
+        if (ext.length && /^external_components\s*:\s*\S/.test(ext[0].lines[0]) && !/^external_components\s*:\s*#/.test(ext[0].lines[0])) {
+            warnings.push('<code>external_components</code> is an <code>!include</code> or inline value, left as it is: replace this repository\'s entry there with <code>- source: ' + GITHUB_SOURCE + '</code> and no <code>components:</code> list.');
+        } else if (ext.length) {
+            const kept = [];
+            const dropped = [];
+            for (const seg of ext) {
+                for (const item of parseBlock(seg).items) {
+                    const txt = item.lines.filter(isContent).join('\n');
+                    if (isOurSource(txt)) { dropped.push(item); continue; }
+                    kept.push(item);
+                    if (/type:\s*local/.test(txt) && !/components\s*:/.test(txt)) {
+                        warnings.push('A local <code>external_components</code> source with no <code>components:</code> list was kept. If it is an old copy of this repository, remove it.');
+                    }
+                }
+            }
+            ext[0].lines = [...newLines, ...kept.flatMap(it => it.lines)];
             ext.slice(1).forEach(remove);
-            changes.push('<code>external_components</code> reduced to a single source with no <code>components:</code> list; the components that are used are loaded automatically.');
+            changes.push('<code>external_components</code>: this repository is now a single source with no <code>components:</code> list; the components that are used are loaded automatically.'
+                + (kept.length ? ` Kept ${kept.length} source${kept.length > 1 ? 's' : ''} of other repositories.` : ''));
         } else if (!/tflite_(external|internal)_components\.yaml/.test(text)) {
             const firstKeyed = segs.find(s => s.key);
             insertBefore(firstKeyed, { key: 'external_components', lines: newLines });
@@ -501,30 +536,40 @@ function migrate(text, opts) {
         const utilsId = getVal(it, 'id');
 
         const ri = findKey(it.lines, it.col, 'rotation');
-        const rotation = ri >= 0 ? parseFloat(unquote(keyInfo(it.lines[ri]).value)) : 0;
+        // Moved as written: a substitution such as ${angle} is kept unchanged.
+        const rawRotation = ri >= 0 ? keyInfo(it.lines[ri]).value : '0';
+        const num = Number(unquote(rawRotation));
+        const rotation = Number.isFinite(num) ? fmt(num) : rawRotation;
         if (meterItems.length && ri >= 0) {
             removeKey(it.lines, ri, it.col);
-            if (rotation) {
+            if (!Number.isFinite(num) || num !== 0) {
                 const meter = meterItems[0].it;
                 if (findKey(meter.lines, meter.col, 'rotation') >= 0) {
                     warnings.push('<code>rotation</code> is set on both <code>esp32_camera_utils</code> and <code>meter_reader_tflite</code>; kept the meter\'s.');
                 } else {
                     const after = ['camera_id', 'model', 'id'].map(k => findKey(meter.lines, meter.col, k)).find(i => i >= 0);
                     const at = after !== undefined ? rangeEnd(meter.lines, after, meter.col) : appendIndex(meter.lines);
-                    meter.lines.splice(at, 0, spaces(meter.col) + `rotation: ${fmt(rotation)}`);
+                    meter.lines.splice(at, 0, spaces(meter.col) + `rotation: ${rotation}`);
                     joinBlock(meterItems[0].block);
-                    changes.push(`<code>rotation: ${fmt(rotation)}</code> moved from <code>esp32_camera_utils</code> to <code>meter_reader_tflite</code>.`);
+                    changes.push(`<code>rotation: ${esc(rotation)}</code> moved from <code>esp32_camera_utils</code> to <code>meter_reader_tflite</code>.`);
                 }
             }
         }
 
-        const wi = findKey(it.lines, it.col, 'camera_window');
+        let wi = findKey(it.lines, it.col, 'camera_window');
+        const cams = segsOf('esp32_camera');
+        const camBlock = cams.length ? parseBlock(cams[0]) : null;
+        if (wi >= 0 && camBlock && !camBlock.items.length) {
+            // esp32_camera: !include camera.yaml, or an inline mapping: not editable here.
+            warnings.push('<code>esp32_camera</code> is an <code>!include</code> or inline value, so the window could not be added to it. <code>camera_window</code> was left on <code>esp32_camera_utils</code>, where it still works but is deprecated: move it to <code>esp32_camera: window:</code> in the camera file.');
+            wi = -1;
+        }
         if (wi >= 0) {
             const rel = removeKey(it.lines, wi, it.col);
-            const children = rel.slice(1);
-            const cams = segsOf('esp32_camera');
+            const camRes = camBlock && camBlock.items[0] ? getVal(camBlock.items[0], 'resolution') : null;
+            const children = convertWindow(rel.slice(1), opts, camRes, changes, warnings);
             if (cams.length) {
-                const cb = parseBlock(cams[0]);
+                const cb = camBlock;
                 const cit = cb.items[0];
                 if (findKey(cit.lines, cit.col, 'window') >= 0) {
                     warnings.push('<code>esp32_camera</code> already has a <code>window:</code>; the old <code>camera_window</code> was dropped.');
@@ -542,7 +587,7 @@ function migrate(text, opts) {
                 insertBefore(seg, camSeg);
                 segs.splice(segs.indexOf(seg), 0, { key: null, lines: [''] });
             }
-            changes.push('<code>esp32_camera_utils: camera_window</code> moved to <code>esp32_camera: window:</code> (same coordinates). It merges with the camera of the board package.');
+            changes.push('<code>esp32_camera_utils: camera_window</code> moved to <code>esp32_camera: window:</code>. A top-level <code>esp32_camera:</code> block merges with the camera of the board package.');
         }
 
         joinBlock(b);
@@ -626,6 +671,56 @@ function migrate(text, opts) {
     return { text: out, changes, warnings };
 }
 
+// Components of this repository, to tell its external_components entries from others.
+const OUR_COMPONENTS = ['meter_reader_tflite', 'legacy_meter_reader_tflite', 'tflite_micro_helper',
+    'esp32_camera_utils', 'flash_light_controller', 'value_validator', 'data_collector',
+    'ssocr_reader', 'analog_reader'];
+
+function isOurSource(txt) {
+    if (/esphome_ai_component/.test(txt)) return true;
+    const words = txt.replace(/#.*$/gm, '').match(/[A-Za-z_]\w*/g) || [];
+    return words.some(w => OUR_COMPONENTS.includes(w));
+}
+
+const parseSize = v => {
+    const m = String(v || '').replace(/['"]/g, '').match(/^(\d+)\s*x\s*(\d+)$/i);
+    return m ? [Number(m[1]), Number(m[2])] : null;
+};
+
+// The old camera_window was in full-sensor pixels; esp32_camera: window: is in
+// pixels of esp32_camera.resolution. Scale it when the sensor and the resolution
+// are known, otherwise keep the numbers and say so.
+function convertWindow(children, opts, camRes, changes, warnings) {
+    const sensor = parseSize(opts.sensor);
+    const res = parseSize(opts.resolution) || parseSize(camRes);
+    const values = {};
+    for (const l of children) {
+        const k = isContent(l) && keyInfo(l);
+        if (k) values[k.key] = k.value;
+    }
+    const numeric = ['offset_x', 'offset_y', 'width', 'height'].every(k => /^\d+$/.test(values[k] || ''));
+    if (!sensor || !res || !numeric) {
+        warnings.push('The old <code>camera_window</code> numbers were full-sensor pixels; <code>esp32_camera: window:</code> is in pixels of <code>esp32_camera.resolution</code>. The numbers were kept: '
+            + (numeric ? 'choose the sensor and the resolution above to scale them, or ' : '')
+            + 'set <code>resolution</code> to the full sensor frame (1600x1200 for an OV2640) to keep their meaning. A window that does not fit the resolution fails validation.');
+        return children;
+    }
+    const sx = res[0] / sensor[0], sy = res[1] / sensor[1];
+    const r4 = v => Math.max(0, Math.round(v / 4) * 4);
+    const out = { offset_x: r4(values.offset_x * sx), offset_y: r4(values.offset_y * sy),
+                  width: Math.max(8, r4(values.width * sx)), height: Math.max(8, r4(values.height * sy)) };
+    out.width = Math.min(out.width, res[0]); out.height = Math.min(out.height, res[1]);
+    out.offset_x = Math.min(out.offset_x, res[0] - out.width); out.offset_y = Math.min(out.offset_y, res[1] - out.height);
+    changes.push(`Window scaled from ${sensor.join('x')} sensor pixels to the ${res.join('x')} resolution: offset (${values.offset_x}, ${values.offset_y}) size ${values.width}x${values.height} became offset (${out.offset_x}, ${out.offset_y}) size ${out.width}x${out.height}, rounded to multiples of 4.`);
+    return children.map(l => {
+        const k = isContent(l) && keyInfo(l);
+        if (!k || !(k.key in out)) return l;
+        const c = [l];
+        setValue(c, 0, String(out[k.key]));
+        return c[0];
+    });
+}
+
 // `type: sdcard` (path relative to the card) → `type: filesystem` (absolute
 // device path, plus the build-time `file:`).
 function convertSdcard(it, id, changes, warnings) {
@@ -678,7 +773,10 @@ const $ = id => document.getElementById(id);
 let fileName = 'config.yaml';
 
 function run() {
-    const res = migrate($('input').value, { source: $('source').value, localPath: $('localPath').value.trim() });
+    const res = migrate($('input').value, {
+        source: $('source').value, localPath: $('localPath').value.trim(),
+        sensor: $('sensor').value, resolution: $('resolution').value.trim(),
+    });
     $('output').value = res.text;
     const items = [
         ...res.warnings.map(w => `<li class="warn">${w}</li>`),

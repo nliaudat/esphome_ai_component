@@ -36,7 +36,7 @@ ESPHome **2026.12.0** or later is required.
       - One source, no list:
         ``- source: github://nliaudat/esphome_ai_component``. The
         components a configuration uses, and the ones they need, are loaded
-        automatically.
+        automatically. Sources of other repositories stay as they are.
     * - ``tflite_micro_helper:``
       - ``tflite_micro_runtime:``, with the same ``id``, ``model``,
         ``compressed``, ``tensor_arena_size`` and ``debug``.
@@ -60,9 +60,13 @@ ESPHome **2026.12.0** or later is required.
       - ``meter_reader_tflite: rotation``. Any angle; 0/90/180/270 are the
         fast ones.
     * - ``esp32_camera_utils: camera_window``
-      - ``esp32_camera: window:``, same coordinates. A top-level
-        ``esp32_camera:`` block with only ``window:`` merges into the camera of
-        the board package.
+      - ``esp32_camera: window:``. A top-level ``esp32_camera:`` block with only
+        ``window:`` merges into the camera of the board package. The numbers
+        change meaning: the old window was in full-sensor pixels, the new one is
+        in pixels of ``esp32_camera.resolution``. Scale them by resolution /
+        sensor size (the tool does it when given the sensor and the resolution),
+        or set ``resolution`` to the full sensor frame (``1600x1200`` for an
+        OV2640) to keep them.
     * - ``esp32_camera_utils:`` block
       - Not needed: ``meter_reader_tflite`` loads and configures it. Keep it
         only for ``scaler`` or ``cropper``, or without a meter reader. Its
@@ -101,11 +105,11 @@ Example
     esp32_camera_utils:
       id: camera_utils
       camera_id: my_camera
-      camera_window:
-        offset_x: 160
-        offset_y: 80
-        width: 320
-        height: 240
+      camera_window:          # full-sensor pixels (OV2640: 1600x1200)
+        offset_x: 400
+        offset_y: 200
+        width: 800
+        height: 600
       enable_rotation: true
       rotation: 270
 
@@ -127,7 +131,7 @@ Example
         tensor_arena_size: 512KB
 
     esp32_camera:
-      window:
+      window:                 # pixels of resolution: 640x480, the same area
         offset_x: 160
         offset_y: 80
         width: 320
