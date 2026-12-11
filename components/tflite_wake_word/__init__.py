@@ -1,10 +1,13 @@
-"""Drop-in replacement for ESPHome's micro_wake_word, built on tflite_audio.
+"""Wake word detection on tflite_audio, with micro_wake_word's YAML and manifests.
 
-The YAML, the actions and the C++ interface that voice_assistant uses are those of
-the upstream component, with the multi-class and non-streaming models of
+The schema, model manifests (v1/v2, names, git, http, local), voice activity
+model and actions are those of ESPHome's micro_wake_word, under the
+tflite_wake_word name, with the multi-class and non-streaming models of
 esphome/esphome#23387. Each model runs as a tflite_audio detector on the shared
-tflite_micro_runtime stack (esp-tflite-micro 1.4.4, the shared invoke lock), and
-one tflite_audio engine captures the audio and computes the features for all of them.
+tflite_micro_runtime stack (esp-tflite-micro 1.4.4, the shared invoke lock),
+and one tflite_audio engine captures the audio and computes the features for
+all of them. It is a separate component, so ESPHome's micro_wake_word and its
+voice_assistant link are left alone.
 """
 
 import hashlib
@@ -58,7 +61,7 @@ AUTO_LOAD = ["ring_buffer", "tflite_audio", "tflite_micro_runtime"]
 CODEOWNERS = ["@nliaudat"]
 DEPENDENCIES = ["microphone"]
 
-DOMAIN = "micro_wake_word"
+DOMAIN = "tflite_wake_word"
 
 
 CONF_TASK_CORE = "task_core"
@@ -81,12 +84,12 @@ CONF_VAD = "vad"
 
 TYPE_HTTP = "http"
 
-micro_wake_word_ns = cg.esphome_ns.namespace("micro_wake_word")
+tflite_wake_word_ns = cg.esphome_ns.namespace("tflite_wake_word")
 
-MicroWakeWord = micro_wake_word_ns.class_("MicroWakeWord", cg.Component)
+TFLiteWakeWord = tflite_wake_word_ns.class_("TFLiteWakeWord", cg.Component)
 
 
-WakeWordModel = micro_wake_word_ns.class_("WakeWordModel")
+WakeWordModel = tflite_wake_word_ns.class_("WakeWordModel")
 
 
 def _validate_json_filename(value):
@@ -456,7 +459,7 @@ def _validate_task_core(config: ConfigType) -> ConfigType:
             esp32.VARIANT_ESP32H4,
             esp32.VARIANT_ESP32S31,
         ],
-        msg_prefix="micro_wake_word task_core: 1",
+        msg_prefix="tflite_wake_word task_core: 1",
     )(config)
     if esp32.user_sdkconfig_bool("CONFIG_FREERTOS_UNICORE"):
         raise cv.Invalid("task_core: 1 requires FreeRTOS dual-core mode")
@@ -471,7 +474,7 @@ MAX_RING_BUFFER_DURATION = cv.TimePeriod(seconds=1)
 CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
-            cv.GenerateID(): cv.declare_id(MicroWakeWord),
+            cv.GenerateID(): cv.declare_id(TFLiteWakeWord),
             cv.GenerateID(CONF_ENGINE_ID): cv.declare_id(AudioEngine),
             cv.Optional(
                 CONF_MICROPHONE, default={}
@@ -606,7 +609,7 @@ FINAL_VALIDATE_SCHEMA = cv.All(
             cv.Required(
                 CONF_MICROPHONE
             ): microphone.final_validate_microphone_source_schema(
-                "micro_wake_word", sample_rate=16000
+                "tflite_wake_word", sample_rate=16000
             ),
         },
         extra=cv.ALLOW_EXTRA,
@@ -656,7 +659,7 @@ async def _declare_detector(
 async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
-    cg.add_define("USE_MICRO_WAKE_WORD")
+    cg.add_define("USE_TFLITE_WAKE_WORD")
 
     engine = cg.new_Pvariable(config[CONF_ENGINE_ID])
     await cg.register_component(engine, {})
@@ -689,7 +692,7 @@ async def to_code(config):
             model_parameters, manifest, engine, config[CONF_PREFER_INTERNAL_RAM]
         )
         if model_parameters is config.get(CONF_VAD):
-            cg.add_define("USE_MICRO_WAKE_WORD_VAD")
+            cg.add_define("USE_TFLITE_WAKE_WORD_VAD")
             cg.add(var.set_vad_model(detector))
             cg.add(detector.set_gate_only(True))
             vad_detector = detector
@@ -721,41 +724,41 @@ async def to_code(config):
         )
 
 
-MICRO_WAKE_WORD_ACTION_SCHEMA = cv.Schema({cv.GenerateID(): cv.use_id(MicroWakeWord)})
+ACTION_SCHEMA = cv.Schema({cv.GenerateID(): cv.use_id(TFLiteWakeWord)})
 
 automation.register_apply_action(
-    "micro_wake_word.start",
-    MICRO_WAKE_WORD_ACTION_SCHEMA,
+    "tflite_wake_word.start",
+    ACTION_SCHEMA,
     automation.ApplyCall("start()"),
 )
 automation.register_apply_action(
-    "micro_wake_word.stop",
-    MICRO_WAKE_WORD_ACTION_SCHEMA,
+    "tflite_wake_word.stop",
+    ACTION_SCHEMA,
     automation.ApplyCall("stop()"),
 )
 automation.register_apply_condition(
-    "micro_wake_word.is_running", MICRO_WAKE_WORD_ACTION_SCHEMA, "is_running()"
+    "tflite_wake_word.is_running", ACTION_SCHEMA, "is_running()"
 )
 
 
-MICRO_WAKE_WORLD_MODEL_ACTION_SCHEMA = automation.maybe_simple_id(
+MODEL_ACTION_SCHEMA = automation.maybe_simple_id(
     {
         cv.Required(CONF_ID): cv.use_id(WakeWordModel),
     }
 )
 
 automation.register_apply_action(
-    "micro_wake_word.enable_model",
-    MICRO_WAKE_WORLD_MODEL_ACTION_SCHEMA,
+    "tflite_wake_word.enable_model",
+    MODEL_ACTION_SCHEMA,
     automation.ApplyCall("enable()"),
 )
 automation.register_apply_action(
-    "micro_wake_word.disable_model",
-    MICRO_WAKE_WORLD_MODEL_ACTION_SCHEMA,
+    "tflite_wake_word.disable_model",
+    MODEL_ACTION_SCHEMA,
     automation.ApplyCall("disable()"),
 )
 automation.register_apply_condition(
-    "micro_wake_word.model_is_enabled",
-    MICRO_WAKE_WORLD_MODEL_ACTION_SCHEMA,
+    "tflite_wake_word.model_is_enabled",
+    MODEL_ACTION_SCHEMA,
     "is_enabled()",
 )

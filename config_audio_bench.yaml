@@ -1,12 +1,11 @@
 # Audio bench: the same okay_nabu model run side by side by a bare tflite_audio
-# detector (esphome/esphome#23115) and by this repository's micro_wake_word,
-# both fed by one shared microphone, so detections can be compared one to one.
+# detector (esphome/esphome#23115) and by tflite_wake_word, both fed by one
+# shared microphone, so detections can be compared one to one.
 #
-# The local components source replaces ESPHome's micro_wake_word with the
-# drop-in built on tflite_audio (components/micro_wake_word): the same YAML and
-# manifests, with the default voice activity model gating it here. The stock
-# component needs esp-tflite-micro 1.4.1 and no longer builds next to the
-# runtime's 1.4.4.
+# tflite_wake_word (components/tflite_wake_word) takes micro_wake_word's YAML
+# and manifests on top of tflite_audio, with the default voice activity model
+# gating it here. ESPHome's own micro_wake_word needs esp-tflite-micro 1.4.1 and
+# does not build next to the runtime's 1.4.4.
 #
 # Say "Okay Nabu" (or play a recording) and compare the "[BENCH]" log lines:
 # each detection is logged with the engine name and uptime in ms. The template
@@ -66,27 +65,27 @@ tflite_audio:
 
 # The micro_wake_word YAML, same model through its official manifest, gated by
 # the voice activity model.
-micro_wake_word:
-  id: ${id_prefix}_stock
+tflite_wake_word:
+  id: ${id_prefix}_tww
   microphone:
     microphone: ${id_prefix}_mic
     channels: 0
   models:
     - model: github://esphome/micro-wake-word-models/models/v2/okay_nabu.json
-      id: ${id_prefix}_stock_model
+      id: ${id_prefix}_tww_model
   vad:
   stop_after_detection: false
   on_wake_word_detected:
-    - lambda: id(${id_prefix}_count_stock)++;
+    - lambda: id(${id_prefix}_count_tww)++;
     - logger.log:
-        format: "[BENCH] micro_wake_word detected %s at %lu ms"
+        format: "[BENCH] tflite_wake_word detected %s at %lu ms"
         args: [wake_word.c_str(), '(unsigned long) millis()']
 
 globals:
   - id: ${id_prefix}_count_tflite
     type: int
     initial_value: "0"
-  - id: ${id_prefix}_count_stock
+  - id: ${id_prefix}_count_tww
     type: int
     initial_value: "0"
 
@@ -97,15 +96,15 @@ sensor:
     update_interval: 5s
     accuracy_decimals: 0
   - platform: template
-    name: "Detections micro_wake_word"
-    lambda: return id(${id_prefix}_count_stock);
+    name: "Detections tflite_wake_word"
+    lambda: return id(${id_prefix}_count_tww);
     update_interval: 5s
     accuracy_decimals: 0
 
 esphome:
   on_boot:
     - tflite_audio.start: ${id_prefix}_tflite
-    - micro_wake_word.start
+    - tflite_wake_word.start
 
 # Microphone reference (replace with your actual microphone pinout)
 i2s_audio:

@@ -13,7 +13,7 @@ This project provides a modular framework for running TensorFlow Lite Micro mode
 
     meter_reader_tflite
     tflite_micro_runtime
-    micro_wake_word
+    tflite_wake_word
     tflite_micro_helper
     value_validator
     esp32_camera_utils
@@ -52,8 +52,8 @@ seven-segment configurations use ``analog_gauge_reader``
 (:pr:`22989`) and ``ssocr_reader`` (:pr:`23000`).
 
 ``tflite_micro_helper`` has been **removed**; its page documents the old
-component and the migration path. :doc:`micro_wake_word` replaces ESPHome's
-component with one built on ``tflite_audio`` and the shared runtime.
+component and the migration path. :doc:`tflite_wake_word` runs wake word models with
+``micro_wake_word``'s YAML on ``tflite_audio`` and the shared runtime.
 
 License
 -------

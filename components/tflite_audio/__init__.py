@@ -39,7 +39,7 @@ DOMAIN = "tflite_audio"
 AUTO_LOAD = ["ring_buffer", "tflite_micro_runtime"]
 DEPENDENCIES = ["microphone"]
 MULTI_CONF = True
-# micro_wake_word auto-loads this component for its detectors, without an entry of its own.
+# tflite_wake_word auto-loads this component for its detectors, without an entry of its own.
 MULTI_CONF_NO_DEFAULT = True
 
 # Streaming state and resource tensors are not part of the model, so the

@@ -1,8 +1,8 @@
-# ESPHome build test: micro_wake_word (common)
-# The drop-in micro_wake_word of this repository, built on tflite_audio, in place
-# of ESPHome's own. The wake word model is resolved from the official manifest
-# name; the default voice activity model gates it. The output_index and
-# inference_interval options need a classifier model and are not covered here.
+# ESPHome build test: tflite_wake_word (common)
+# Wake word detection on tflite_audio with micro_wake_word's YAML. The wake word
+# models are resolved from the official manifest names; the default voice
+# activity model gates them. The output_index and inference_interval options
+# need a classifier model and are not covered here.
 
 external_components:
   - source:
@@ -24,8 +24,8 @@ microphone:
     bits_per_sample: 16bit
     adc_type: external
 
-micro_wake_word:
-  id: test_mww
+tflite_wake_word:
+  id: test_tww
   models:
     - model: okay_nabu
       id: test_okay_nabu
@@ -37,16 +37,16 @@ micro_wake_word:
   on_wake_word_detected:
     then:
       - lambda: |-
-          ESP_LOGD("test_mww", "Detected: %s", wake_word.c_str());
+          ESP_LOGD("test_tww", "Detected: %s", wake_word.c_str());
       - if:
           condition:
-            micro_wake_word.model_is_enabled: test_hey_jarvis
+            tflite_wake_word.model_is_enabled: test_hey_jarvis
           then:
-            - micro_wake_word.disable_model: test_hey_jarvis
+            - tflite_wake_word.disable_model: test_hey_jarvis
           else:
-            - micro_wake_word.enable_model: test_hey_jarvis
+            - tflite_wake_word.enable_model: test_hey_jarvis
       - delay: 1s
-      - micro_wake_word.start:
+      - tflite_wake_word.start:
   stop_after_detection: true
 
 # Starts detection after boot, and again after a stop
@@ -56,6 +56,6 @@ interval:
       - if:
           condition:
             not:
-              micro_wake_word.is_running:
+              tflite_wake_word.is_running:
           then:
-            - micro_wake_word.start:
+            - tflite_wake_word.start:

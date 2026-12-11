@@ -15,30 +15,27 @@
 #include <utility>
 #include <vector>
 
-/// Drop-in replacement for ESPHome's micro_wake_word on top of tflite_audio.
+/// Wake word detection with micro_wake_word's YAML and model manifests, on tflite_audio and the shared runtime.
 ///
-/// The interface below is the one of the upstream component that voice_assistant compiles against: the detection
-/// callback with its DetectionEvent, the wake word list with each model's id, phrase, languages and enabled state,
-/// is_running() and set_vad_enabled(). Each model is a tflite_audio detector; one tflite_audio engine captures the
-/// audio and computes the features for all of them.
-namespace esphome::micro_wake_word {
+/// Each model, and the voice activity model that gates them, is a tflite_audio detector; one tflite_audio engine
+/// captures the audio and computes the features for all of them. A separate component from ESPHome's
+/// micro_wake_word, so voice_assistant starts from an on_wake_word_detected automation, not its micro_wake_word link.
+namespace esphome::tflite_wake_word {
 
+/// A detection, for C++ callbacks. The string pointers are only valid during the call.
 struct DetectionEvent {
-  std::string *wake_word;
-  const std::string *id{nullptr};
-  bool detected;
-  bool partially_detection{false};  // kept for compatibility; never set
+  const std::string *wake_word;
+  const std::string *id;
   uint8_t max_probability;
   uint8_t average_probability;
-  uint8_t probability_cutoff{0};
-  bool blocked_by_vad = false;
+  uint8_t probability_cutoff;
 };
 
-/// One wake word: what Home Assistant lists and switches, on top of the detector that runs its model.
+/// One wake word, on top of the detector that runs its model.
 class WakeWordModel {
  public:
   /// @param default_enabled The enabled state on first boot; later boots restore the saved state.
-  /// @param internal_only A model Home Assistant does not see; its enabled state is not saved.
+  /// @param internal_only Left out of get_wake_words(); its enabled state is not saved.
   WakeWordModel(const std::string &id, tflite_audio::TFLiteAudio *detector, const std::string &wake_word,
                 bool default_enabled, bool internal_only);
 
@@ -64,7 +61,7 @@ class WakeWordModel {
   tflite_audio::TFLiteAudio *get_detector() const { return this->detector_; }
 
  protected:
-  friend class MicroWakeWord;
+  friend class TFLiteWakeWord;
 
   tflite_audio::TFLiteAudio *detector_;
   std::string id_;
@@ -77,7 +74,7 @@ class WakeWordModel {
   bool listening_{false};  // what was last asked of the detector
 };
 
-class MicroWakeWord final : public Component {
+class TFLiteWakeWord final : public Component {
  public:
   void setup() override;
   void loop() override;
@@ -104,18 +101,17 @@ class MicroWakeWord final : public Component {
   /// Returns the wake word model with the given id, or nullptr if none matches.
   WakeWordModel *get_model_by_id(const std::string &model_id);
 
-#ifdef USE_MICRO_WAKE_WORD_VAD
+#ifdef USE_TFLITE_WAKE_WORD_VAD
   void set_vad_model(tflite_audio::TFLiteAudio *vad_model) { this->vad_model_ = vad_model; }
 
-  // Intended for the voice assistant component to fetch VAD status
+  /// Whether the voice activity model currently hears speech.
   bool get_vad_state() { return this->vad_model_->is_above_cutoff(); }
 
   /// A disabled VAD model stops listening and lets every detection through.
   void set_vad_enabled(bool enabled) { this->vad_enabled_ = enabled; }
 #endif
 
-  // Intended for the voice assistant component to access which wake words are available
-  // Since these are pointers to the WakeWordModel objects, the voice assistant component can enable or disable them
+  /// The wake words that are not internal, to list or to enable and disable from a lambda.
   std::vector<WakeWordModel *> get_wake_words();
 
  protected:
@@ -127,7 +123,7 @@ class MicroWakeWord final : public Component {
   CallbackManager<void(const DetectionEvent &)> wake_word_detected_callback_;
   std::vector<WakeWordModel *> wake_word_models_;
 
-#ifdef USE_MICRO_WAKE_WORD_VAD
+#ifdef USE_TFLITE_WAKE_WORD_VAD
   tflite_audio::TFLiteAudio *vad_model_{nullptr};
   bool vad_enabled_{true};
   bool vad_listening_{false};
@@ -138,6 +134,6 @@ class MicroWakeWord final : public Component {
   bool stop_after_detection_{true};
 };
 
-}  // namespace esphome::micro_wake_word
+}  // namespace esphome::tflite_wake_word
 
 #endif  // USE_ESP32

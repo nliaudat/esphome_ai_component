@@ -1,0 +1,49 @@
+# ESPHome build test: tflite_wake_word starting voice_assistant on ESP32-S3
+# (ESP-IDF). voice_assistant's micro_wake_word link only takes ESPHome's own
+# component, so a detection starts the pipeline from an automation, and the
+# pipeline's end starts detection again.
+substitutions:
+  i2s_lrclk_pin: GPIO04
+  i2s_bclk_pin: GPIO05
+  mic_din_pin: GPIO06
+
+esphome:
+  name: test-tww-va-esp32s3
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: DEBUG
+
+wifi:
+  ssid: "test"
+  password: "testtest"
+
+api:
+
+<<: !include common.yaml
+
+# Replaces the entry of common.yaml
+tflite_wake_word:
+  id: test_tww
+  models:
+    - model: okay_nabu
+  vad:
+  on_wake_word_detected:
+    - voice_assistant.start:
+        wake_word: !lambda return wake_word;
+
+voice_assistant:
+  id: test_va
+  microphone: test_mic
+  on_end:
+    - tflite_wake_word.start:

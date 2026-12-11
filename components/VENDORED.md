@@ -47,9 +47,9 @@ copied on 2026-12-10. The copies build on ESPHome **2026.12.0** (tested on 2026.
 
 ## Local only
 
-- `micro_wake_word`: a drop-in replacement for ESPHome's component, built on `tflite_audio`.
-  It has no pull request. Its YAML and the C++ interface `voice_assistant` uses are upstream's
-  (2026.12), with the `output_index` and `inference_interval` options of #23387. The
+- `tflite_wake_word`: wake word detection with the YAML and manifests of ESPHome's
+  `micro_wake_word` (2026.12), on `tflite_audio`, with the `output_index` and
+  `inference_interval` options of #23387. It has no pull request. The
   `tflite_audio` copy carries what it needs: per-model output index, inference interval,
   voice activity gate, detection callback, the arena retry at twice the size, and the engine's
   `ring_buffer_duration` and `task_core`; the runtime has `set_arena_prefer_internal()`.
