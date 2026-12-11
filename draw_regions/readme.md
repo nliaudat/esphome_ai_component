@@ -109,15 +109,13 @@ The same window can be applied without recompiling:
 - esp32_camera.reset_window: my_camera
 ```
 
-### `esp32_camera_utils`
+### Rotation
 
-The tool also generates the rotation settings for `esp32_camera_utils`:
+The tool also generates the rotation, an option of `meter_reader_tflite` (no
+`esp32_camera_utils:` block is needed; the meter loads it itself):
 
 ```yaml
-esp32_camera_utils:
-  id: ${id_prefix}_camera_utils
-  camera_id: ${id_prefix}_espcam
-  enable_rotation: true
+meter_reader_tflite:
   rotation: 270
 ```
 

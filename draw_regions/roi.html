@@ -393,6 +393,7 @@
                 globals: [],
                 esp32_camera: [],
                 esp32_camera_utils: [],
+                meter_reader_tflite: [],
                 analog_reader: []
             };
 
@@ -436,7 +437,10 @@
 
             const cameraText = sections.esp32_camera.join('\n');
             const utilsText = sections.esp32_camera_utils.join('\n');
-            const rotationMatch = utilsText.match(/(?:^|\n)\s*rotation:\s*(.+)/);
+            // The rotation is set on meter_reader_tflite; older configs set it on esp32_camera_utils.
+            const meterText = sections.meter_reader_tflite.join('\n');
+            const rotationMatch = meterText.match(/(?:^|\n)\s*rotation:\s*(.+)/)
+                || utilsText.match(/(?:^|\n)\s*rotation:\s*(.+)/);
             if (rotationMatch) rotation = parseValue(rotationMatch[1]);
 
             // `esp32_camera.resolution` (window lives there now), else the meter reader's
@@ -893,19 +897,12 @@
             }
 
             lines.push(``);
-            lines.push(`# --- 2. esp32_camera_utils: rotation ---`);
-            lines.push(`esp32_camera_utils:`);
-            lines.push(`  id: \${id_prefix}_camera_utils`);
-            lines.push(`  camera_id: \${id_prefix}_espcam`);
-            lines.push(`  # debug: true`);
-            lines.push(`  # camera_window is a deprecated alias; keep the window in esp32_camera above.`);
-
-            lines.push(``);
+            lines.push(`# --- 2. rotation, an option of meter_reader_tflite ---`);
+            lines.push(`meter_reader_tflite:`);
+            lines.push(`  # ... your other meter_reader_tflite options ...`);
             if (state.rotation === 0) {
-                lines.push(`  # enable_rotation: false`);
                 lines.push(`  # rotation: 0`);
             } else {
-                lines.push(`  enable_rotation: true`);
                 lines.push(`  rotation: ${state.rotation} # 0, 90, 180, 270`);
             }
 
