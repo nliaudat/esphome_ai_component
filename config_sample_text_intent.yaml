@@ -43,9 +43,8 @@ tflite_text:
 packages:
   # The audio component, fetched from the PR head until it is merged
   - external_components:
-      - source: github://pr#23386
+      - source: {type: local, path: components}  # vendored from esphome#23386
         components: [tflite_text]
-        refresh: always
 
   # Board Configuration (Mutually Exclusive)
   - !include boards/board_freenove_esp32-s3-n8r8.yaml
