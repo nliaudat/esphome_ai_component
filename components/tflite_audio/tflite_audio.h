@@ -14,6 +14,7 @@
 #include "esphome/core/string_ref.h"
 
 #include <atomic>
+#include <functional>
 
 namespace esphome::tflite_audio {
 
@@ -42,7 +43,25 @@ class TFLiteAudio final : public tflite_micro_runtime::TFLiteMicroHelper {
   void set_probability_cutoff(uint8_t cutoff) { this->probability_cutoff_ = cutoff; }
   void set_sliding_window_size(size_t size) { this->sliding_window_size_ = size; }
   void set_stop_after_detection(bool stop) { this->stop_after_detection_ = stop; }
+  /// The class to detect, in a model whose output holds several. Set before the model loads.
+  void set_output_index(uint8_t index) { this->output_index_ = index; }
+  /// For a model without internal state: keep the latest input window and run the model on it every `interval`
+  /// feature slices, once the window is full. 0 runs it once per full stride, as a streaming model needs.
+  void set_inference_interval(uint8_t interval) { this->inference_interval_ = interval; }
+  /// A voice activity model that must hear speech for a detection to count. It gates only while it listens.
+  void set_gate(TFLiteAudio *gate) { this->gate_ = gate; }
+  /// Only track whether the average is above the cutoff, for models this one gates; never detect.
+  void set_gate_only(bool gate_only) { this->gate_only_ = gate_only; }
   Trigger<StringRef> *get_wake_word_detected_trigger() { return &this->wake_word_detected_trigger_; }
+  /// Called on the main loop for each detection, with the window's average and highest probability (0-255).
+  void add_on_detection_callback(std::function<void(uint8_t average, uint8_t maximum)> &&callback) {
+    this->detection_callback_.add(std::move(callback));
+  }
+
+  const char *get_wake_word() const { return this->wake_word_; }
+  uint8_t get_probability_cutoff() const { return this->probability_cutoff_; }
+  /// While the window's average is above the cutoff. Updated on the engine's task after each inference.
+  bool is_above_cutoff() const { return this->above_cutoff_; }
 
   // For the engine.
 
@@ -57,6 +76,8 @@ class TFLiteAudio final : public tflite_micro_runtime::TFLiteMicroHelper {
     this->wanted_ = false;
     this->state_ = State::STATE_STOPPED;
   }
+  /// On the task: whether a model gated by this one may detect. A gate that does not listen lets everything pass.
+  bool gate_open() const { return this->state_ != State::STATE_DETECTING || this->above_cutoff_; }
 
  protected:
   enum class State : uint8_t {
@@ -71,20 +92,28 @@ class TFLiteAudio final : public tflite_micro_runtime::TFLiteMicroHelper {
   };
 
   bool load_streaming_model_();
+  bool try_load_streaming_model_();
   void unload_streaming_model_();
+  /// Add one feature slice to the model input; true when the input is ready for an inference.
+  bool add_features_(int8_t *input, const int8_t *features);
   /// Add one feature slice to the model input and invoke once the input holds a full stride.
   bool invoke_on_(const int8_t *features);
   /// On the task: unload and report why.
   void fail_(Error error);
 
   AudioEngine *engine_{nullptr};
+  TFLiteAudio *gate_{nullptr};
   const char *wake_word_{""};
   Trigger<StringRef> wake_word_detected_trigger_;
+  CallbackManager<void(uint8_t, uint8_t)> detection_callback_;
   DetectionWindow window_;
   RAMUniquePtr<uint8_t[]> variable_arena_;
+  RAMUniquePtr<int8_t[]> input_window_;  // only with an inference interval; the interpreter may reuse its input
   size_t sliding_window_size_{5};
   size_t stride_{1};  // feature slices per inference, from the model input
   size_t stride_step_{0};
+  size_t window_slices_{0};           // slices held by the input window
+  size_t slices_since_inference_{0};  // only counted with an input window
 
   // Written by one side and read by the other.
   std::atomic<State> state_{State::STATE_STOPPED};
@@ -92,6 +121,13 @@ class TFLiteAudio final : public tflite_micro_runtime::TFLiteMicroHelper {
   std::atomic<uint8_t> wanted_{0};
   std::atomic<uint8_t> detected_{0};
   std::atomic<uint8_t> detected_probability_{0};
+  std::atomic<uint8_t> detected_maximum_{0};
+  std::atomic<uint8_t> blocked_{0};
+  std::atomic<bool> above_cutoff_{false};
+  bool output_int8_{false};
+  bool gate_only_{false};
+  uint8_t output_index_{0};
+  uint8_t inference_interval_{0};
 
   uint8_t probability_cutoff_{229};
   bool stop_after_detection_{true};

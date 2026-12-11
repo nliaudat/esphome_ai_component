@@ -48,6 +48,14 @@ class DetectionWindow {
     return this->sum_() > static_cast<uint32_t>(cutoff) * this->size_;
   }
   uint8_t average() const { return static_cast<uint8_t>(this->sum_() / this->size_); }
+  uint8_t maximum() const {
+    uint8_t highest = 0;
+    for (size_t i = 0; i < this->size_; i++)
+      highest = this->probabilities_[i] > highest ? this->probabilities_[i] : highest;
+    return highest;
+  }
+  /// True while the average is above the cutoff, with no cool-off: how a voice activity model gates.
+  bool exceeds(uint8_t cutoff) const { return this->sum_() > static_cast<uint32_t>(cutoff) * this->size_; }
 
  protected:
   uint32_t sum_() const {
