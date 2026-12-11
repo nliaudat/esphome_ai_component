@@ -392,9 +392,14 @@ function migrate(text, opts) {
             const kept = [];
             const dropped = [];
             for (const seg of ext) {
-                for (const item of parseBlock(seg).items) {
+                const eb = parseBlock(seg);
+                for (const item of eb.items) {
                     const txt = item.lines.filter(isContent).join('\n');
                     if (isOurSource(txt)) { dropped.push(item); continue; }
+                    // Re-indent the item, children included, to the new list's two spaces.
+                    const delta = 2 - (eb.dashCol ?? 2);
+                    item.lines = item.lines.map(l => (l.trim() === '' ? l
+                        : delta >= 0 ? spaces(delta) + l : l.slice(Math.min(-delta, indentOf(l)))));
                     kept.push(item);
                     if (/type:\s*local/.test(txt) && !/components\s*:/.test(txt)) {
                         warnings.push('A local <code>external_components</code> source with no <code>components:</code> list was kept. If it is an old copy of this repository, remove it.');
