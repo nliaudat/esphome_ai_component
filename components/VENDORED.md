@@ -45,10 +45,19 @@ copied on 2026-12-10. The copies build on ESPHome **2026.12.0** (tested on 2026.
   (`memcpy_P` on ESP8266) instead of calling `progmem_load()`. That helper comes from
   [esphome#23899](https://github.com/esphome/esphome/pull/23899), which is not in 2026.12.
 
+## Local only
+
+- `micro_wake_word`: a drop-in replacement for ESPHome's component, built on `tflite_audio`.
+  It has no pull request. Its YAML and the C++ interface `voice_assistant` uses are upstream's
+  (2026.12), with the `output_index` and `inference_interval` options of #23387. The
+  `tflite_audio` copy carries what it needs: per-model output index, inference interval,
+  voice activity gate, detection callback, the arena retry at twice the size, and the engine's
+  `ring_buffer_duration` and `task_core`; the runtime has `set_arena_prefer_internal()`.
+
 ## Not copied
 
 The configurations do not use these, so they are still only in their pull requests:
-`micro_wake_word` ([#23387](https://github.com/esphome/esphome/pull/23387),
+the `micro_wake_word` pull requests ([#23387](https://github.com/esphome/esphome/pull/23387),
 [#23454](https://github.com/esphome/esphome/pull/23454)), the `tflite_audio` options
 ([#23647](https://github.com/esphome/esphome/pull/23647)), the YOLO decoding of
 `tflite_detection` ([#23385](https://github.com/esphome/esphome/pull/23385)) and the

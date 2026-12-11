@@ -104,8 +104,9 @@ invocation: the optimized ESP-NN kernels keep their scratch buffers in globals,
 so only one model runs at a time. A model on the main loop waits for an
 inference running in another task. Code that reaches a model from a log callback
 during an invocation is refused if that model is busy, instead of blocking.
-Components with their own interpreter, such as ``micro_wake_word``, are not
-covered.
+Components with their own interpreter, such as ESPHome's own
+``micro_wake_word``, are not covered; this repository's :doc:`micro_wake_word`
+runs on the runtime and is.
 
 Model sources
 -------------
@@ -239,7 +240,8 @@ Dependencies
 - ``esp32`` (required)
 - ``tflite_model_source`` (required; the others are auto-loaded)
 - ``espressif/esp-tflite-micro`` 1.4.4 (IDF component). ESPHome's
-  ``micro_wake_word`` needs 1.4.1 and does not build in the same configuration
+  ``micro_wake_word`` needs 1.4.1 and does not build in the same configuration;
+  this repository's :doc:`micro_wake_word` replaces it on ``tflite_audio``
 - ``espressif/esp-nn`` 1.6.0 (IDF component)
 - ``esphome/esp-micro-speech-features`` 1.2.3 (audio models only)
 
@@ -263,7 +265,7 @@ consumer syntax is unchanged: it still references a model entry by ID.
         model: "digit_recognizer.tflite"
 
 ``tflite_micro_helper`` was removed from this repository in the split-component
-migration: image models use :doc:`tflite_micro_runtime` and audio models use the
-upstream ``micro_wake_word`` component, which manages its own interpreter. The
+migration: image models use :doc:`tflite_micro_runtime` and wake word models use
+:doc:`micro_wake_word`, built on ``tflite_audio`` and the same runtime. The
 old page in :doc:`tflite_micro_helper` keeps the former configuration and the
 migration examples.

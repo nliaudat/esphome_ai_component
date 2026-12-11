@@ -53,7 +53,7 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_runtime`** | TFLite Micro runtime for **image** and **audio** models: tensor arena, op resolver, interpreter, input preprocessing and output post-processing. Declare one entry per model and reference it by ID. Fetched as an external component (see [Installation](#1-installation)). |
 | **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), and verifies it (CRC32); the debug helper adds the optional model debug sensors/text. |
 | **`tflite_model_source`** / **`tflite_model_io`** / **`tflite_op_processor`** / **`tflite_memory_handler`** / **`tflite_output_processor`** | Auto-loaded building blocks of the runtime (source resolution, model file reading, operator registration/ESP-NN kernels, arena sizing, output decoding). |
-| **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
+| **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is replaced by this repository's drop-in on `tflite_audio`. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
 | **[camera](./components/camera)** | Copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)). See [camera_layer_next](./docs/camera_layer_next.rst). |
@@ -107,7 +107,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome).
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
-| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387), [#23454](https://github.com/esphome/esphome/pull/23454) | Changes: multi-class and non-streaming audio models; shared invoke lock (*not included*) |
+| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387), [#23454](https://github.com/esphome/esphome/pull/23454) | Drop-in replacement built on `tflite_audio` (local only, see [docs](./docs/micro_wake_word.rst)): same YAML, manifests and `voice_assistant` link, with the multi-class and non-streaming models of #23387 and the shared invoke lock |
 
 ### Legacy
 

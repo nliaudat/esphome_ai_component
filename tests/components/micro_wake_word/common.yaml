@@ -1,12 +1,13 @@
 # ESPHome build test: micro_wake_word (common)
-# Component of esphome/esphome#23387, loaded from the PR head; the wake word
-# model is resolved from the official manifest name. The new output_index and
+# The drop-in micro_wake_word of this repository, built on tflite_audio, in place
+# of ESPHome's own. The wake word model is resolved from the official manifest
+# name; the default voice activity model gates it. The output_index and
 # inference_interval options need a classifier model and are not covered here.
 
 external_components:
-  - source: github://pr#23387
-    components: [micro_wake_word]
-    refresh: 1d
+  - source:
+      type: local
+      path: ../../../components
 
 # Minimal I2S audio config for build validation
 # Pins are provided per-platform via substitutions in test.<platform>.yaml.
@@ -27,10 +28,34 @@ micro_wake_word:
   id: test_mww
   models:
     - model: okay_nabu
+      id: test_okay_nabu
       probability_cutoff: 0.5
       sliding_window_size: 10
+    - model: hey_jarvis
+      id: test_hey_jarvis
+  vad:
   on_wake_word_detected:
     then:
       - lambda: |-
           ESP_LOGD("test_mww", "Detected: %s", wake_word.c_str());
+      - if:
+          condition:
+            micro_wake_word.model_is_enabled: test_hey_jarvis
+          then:
+            - micro_wake_word.disable_model: test_hey_jarvis
+          else:
+            - micro_wake_word.enable_model: test_hey_jarvis
+      - delay: 1s
+      - micro_wake_word.start:
   stop_after_detection: true
+
+# Starts detection after boot, and again after a stop
+interval:
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            not:
+              micro_wake_word.is_running:
+          then:
+            - micro_wake_word.start:

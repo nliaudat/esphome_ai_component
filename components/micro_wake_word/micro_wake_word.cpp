@@ -1,0 +1,166 @@
+#include "micro_wake_word.h"
+
+#ifdef USE_ESP32
+
+#include "esphome/core/log.h"
+
+namespace esphome::micro_wake_word {
+
+ESPHOME_LOG_TAG(TAG, "micro_wake_word");
+
+WakeWordModel::WakeWordModel(const std::string &id, tflite_audio::TFLiteAudio *detector, const std::string &wake_word,
+                             bool default_enabled, bool internal_only)
+    : detector_(detector),
+      id_(id),
+      wake_word_(wake_word),
+      default_probability_cutoff_(detector->get_probability_cutoff()),
+      enabled_(default_enabled),
+      internal_only_(internal_only) {
+  // The same key as the upstream component, so a saved choice survives the switch to this one.
+  this->pref_ = global_preferences->make_preference<bool>(fnv1_hash(id));
+  bool enabled;
+  if (this->pref_.load(&enabled))
+    this->enabled_ = enabled;
+}
+
+void WakeWordModel::enable() {
+  this->enabled_ = true;
+  if (!this->internal_only_)
+    this->pref_.save(&this->enabled_);
+}
+
+void WakeWordModel::disable() {
+  this->enabled_ = false;
+  if (!this->internal_only_)
+    this->pref_.save(&this->enabled_);
+}
+
+void MicroWakeWord::setup() {
+  for (WakeWordModel *model : this->wake_word_models_) {
+    model->get_detector()->add_on_detection_callback(
+        [this, model](uint8_t average, uint8_t maximum) { this->on_detection_(model, average, maximum); });
+  }
+}
+
+void MicroWakeWord::dump_config() {
+  ESP_LOGCONFIG(TAG,
+                "microWakeWord (on tflite_audio):\n"
+                "  Stop after detection: %s\n"
+                "  models:",
+                YESNO(this->stop_after_detection_));
+  for (WakeWordModel *model : this->wake_word_models_) {
+    ESP_LOGCONFIG(TAG,
+                  "    - Wake Word: %s\n"
+                  "      Id: %s\n"
+                  "      Probability cutoff: %.2f\n"
+                  "      Enabled: %s%s",
+                  model->get_wake_word().c_str(), model->get_id().c_str(), model->get_probability_cutoff() / 255.0f,
+                  YESNO(model->is_enabled()), model->get_internal_only() ? " (internal)" : "");
+  }
+#ifdef USE_MICRO_WAKE_WORD_VAD
+  ESP_LOGCONFIG(TAG,
+                "  VAD model:\n"
+                "    Probability cutoff: %.2f",
+                this->vad_model_->get_probability_cutoff() / 255.0f);
+#endif
+}
+
+void MicroWakeWord::start() {
+  if (this->is_failed()) {
+    ESP_LOGW(TAG, "Wake word component is marked as failed. Please check setup logs");
+    return;
+  }
+  if (this->want_running_) {
+    ESP_LOGW(TAG, "Wake word detection is already running");
+    return;
+  }
+  ESP_LOGD(TAG, "Starting wake word detection");
+  this->want_running_ = true;
+}
+
+void MicroWakeWord::stop() {
+  if (!this->want_running_)
+    return;
+  ESP_LOGD(TAG, "Stopping wake word detection");
+  this->want_running_ = false;
+}
+
+bool MicroWakeWord::is_running() const {
+  if (this->want_running_)
+    return true;
+  for (const WakeWordModel *model : this->wake_word_models_) {
+    if (model->get_detector()->is_running())
+      return true;
+  }
+#ifdef USE_MICRO_WAKE_WORD_VAD
+  if (this->vad_model_->is_running())
+    return true;
+#endif
+  return false;
+}
+
+// Enabling, disabling, start() and stop() only record what is wanted. The detectors follow here, on the main loop,
+// and the engine loads or unloads their models on its task.
+void MicroWakeWord::loop() { this->sync_detectors_(); }
+
+void MicroWakeWord::sync_detectors_() {
+  for (WakeWordModel *model : this->wake_word_models_) {
+    const bool listen = this->want_running_ && model->is_enabled();
+    if (listen == model->listening_)
+      continue;
+    model->listening_ = listen;
+    if (listen) {
+      model->get_detector()->start();
+    } else {
+      model->get_detector()->stop();
+    }
+  }
+#ifdef USE_MICRO_WAKE_WORD_VAD
+  const bool vad_listen = this->want_running_ && this->vad_enabled_;
+  if (vad_listen != this->vad_listening_) {
+    this->vad_listening_ = vad_listen;
+    if (vad_listen) {
+      this->vad_model_->start();
+    } else {
+      this->vad_model_->stop();
+    }
+  }
+#endif
+}
+
+void MicroWakeWord::on_detection_(WakeWordModel *model, uint8_t average, uint8_t maximum) {
+  if (!this->want_running_)
+    return;  // a detection from a slice taken before stop()
+  DetectionEvent event;
+  event.wake_word = &model->wake_word_;
+  event.id = &model->id_;
+  event.detected = true;
+  event.max_probability = maximum;
+  event.average_probability = average;
+  event.probability_cutoff = model->get_probability_cutoff();
+  this->wake_word_detected_callback_.call(event);
+  this->wake_word_detected_trigger_.trigger(model->get_wake_word());
+  if (this->stop_after_detection_)
+    this->stop();
+}
+
+WakeWordModel *MicroWakeWord::get_model_by_id(const std::string &model_id) {
+  for (WakeWordModel *model : this->wake_word_models_) {
+    if (model->get_id() == model_id)
+      return model;
+  }
+  return nullptr;
+}
+
+std::vector<WakeWordModel *> MicroWakeWord::get_wake_words() {
+  std::vector<WakeWordModel *> external_wake_word_models;
+  for (WakeWordModel *model : this->wake_word_models_) {
+    if (!model->get_internal_only())
+      external_wake_word_models.push_back(model);
+  }
+  return external_wake_word_models;
+}
+
+}  // namespace esphome::micro_wake_word
+
+#endif  // USE_ESP32

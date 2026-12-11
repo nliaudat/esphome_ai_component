@@ -1,6 +1,12 @@
-# Audio bench: the same okay_nabu model run side by side by tflite_audio
-# (esphome/esphome#23115) and by the stock micro_wake_word component, both
-# fed by one shared microphone, so detections can be compared one to one.
+# Audio bench: the same okay_nabu model run side by side by a bare tflite_audio
+# detector (esphome/esphome#23115) and by this repository's micro_wake_word,
+# both fed by one shared microphone, so detections can be compared one to one.
+#
+# The local components source replaces ESPHome's micro_wake_word with the
+# drop-in built on tflite_audio (components/micro_wake_word): the same YAML and
+# manifests, with the default voice activity model gating it here. The stock
+# component needs esp-tflite-micro 1.4.1 and no longer builds next to the
+# runtime's 1.4.4.
 #
 # Say "Okay Nabu" (or play a recording) and compare the "[BENCH]" log lines:
 # each detection is logged with the engine name and uptime in ms. The template
@@ -58,7 +64,8 @@ tflite_audio:
           format: "[BENCH] tflite_audio detected %s at %lu ms"
           args: [wake_word.c_str(), '(unsigned long) millis()']
 
-# Reference: the stock component, same model through its official manifest.
+# The micro_wake_word YAML, same model through its official manifest, gated by
+# the voice activity model.
 micro_wake_word:
   id: ${id_prefix}_stock
   microphone:
@@ -67,6 +74,8 @@ micro_wake_word:
   models:
     - model: github://esphome/micro-wake-word-models/models/v2/okay_nabu.json
       id: ${id_prefix}_stock_model
+  vad:
+  stop_after_detection: false
   on_wake_word_detected:
     - lambda: id(${id_prefix}_count_stock)++;
     - logger.log:
