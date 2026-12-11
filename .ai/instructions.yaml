@@ -17,7 +17,7 @@ project:
   repo: "https://github.com/nliaudat/esphome_ai_component"
   license: "Apache 2.0 OR MIT (dual license)"
   target_boards: ["ESP32", "ESP32-S2", "ESP32-S3", "ESP32-C3"]
-  esphome_version: "2026.11.0+ (C++20, ESP-IDF 5.5.2)"
+  esphome_version: "2026.12.0+ (C++20, ESP-IDF 6.1.1)"
   note: "SINGLE SOURCE OF TRUTH for all code reviews. Generic C++ advice OVERRIDDEN."
 
 # =============================================================================

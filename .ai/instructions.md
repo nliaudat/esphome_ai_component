@@ -4,7 +4,7 @@
 **Primary Goal:** Run TensorFlow Lite Micro models and computer vision algorithms on ESP32 devices within the ESPHome ecosystem
 **License:** Apache 2.0 OR MIT (dual license)
 **Target Boards:** ESP32, ESP32-S2, ESP32-S3 (optimized), ESP32-C3, ESP8266 (limited)
-**ESPHome Version:** 2026.12.0+ (C++20, ESP-IDF 5.5.2)
+**ESPHome Version:** 2026.12.0+ (C++20, ESP-IDF 6.1.1)
 
 **⚠️ When this file changes, `.ai/instructions.yaml` MUST be regenerated.**
 The YAML file is the token-optimized machine-readable derivative used by `.clinerules/` and `.greptile/`.

@@ -1,6 +1,6 @@
 # ESP32 Camera Utils
 
-A dedicated component for advanced image processing operations on ESP32, specifically designed to prepare images for AI models. It is auto-loaded by `meter_reader_tflite`, and rotation for the meter reader is configured **here** (it is no longer a `meter_reader_tflite` option).
+A dedicated component for advanced image processing operations on ESP32, specifically designed to prepare images for AI models. It is auto-loaded and configured by `meter_reader_tflite`, so a meter reader configuration needs **no** `esp32_camera_utils:` block: set the rotation with `meter_reader_tflite: rotation:` and the sensor window with `esp32_camera: window:`. The options below are for a standalone use or an existing configuration; set the rotation in one place only.
 
 ## ✨ Features
 
@@ -14,7 +14,7 @@ A dedicated component for advanced image processing operations on ESP32, specifi
 
 ## ⚙️ Configuration
 
-Requires ESPHome **2026.11** or later. Windowing uses the native
+Requires ESPHome **2026.12** or later. Windowing uses the native
 [`esp32_camera` window API](https://esphome.io/components/esp32_camera.html), so
 `esp32_camera_utils` no longer touches the sensor registers itself.
 

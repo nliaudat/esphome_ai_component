@@ -181,6 +181,8 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   void set_main_logs(text_sensor::TextSensor *main_logs) { this->main_logs_ = main_logs; }
 
   void set_esp32_camera_utils(esp32_camera_utils::Esp32CameraUtils *utils) { this->esp32_camera_utils_ = utils; }
+  // The auto-loaded helper, for lambdas such as the camera window services.
+  esp32_camera_utils::Esp32CameraUtils *get_esp32_camera_utils() const { return this->esp32_camera_utils_; }
 
 #ifdef USE_DATA_COLLECTOR
   void set_data_collector(data_collector::DataCollector *collector) { this->data_collector_ = collector; }

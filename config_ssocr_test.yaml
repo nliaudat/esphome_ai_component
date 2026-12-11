@@ -9,17 +9,7 @@
     # components: [legacy_meter_reader_tflite]
 
 external_components:
-  - source:
-      type: local
-      path: components
-    components: [esp32_camera_utils, flash_light_controller]
-  # Upstream seven-segment reader, copied from ESPHome PRs into ./components until merged (see components/VENDORED.md)
-  - source: {type: local, path: components}  # vendored from esphome#22767
-    components: [camera, camera_decoder]
-  - source: {type: local, path: components}  # vendored from esphome#22999
-    components: [seven_segment_ocr]
-  - source: {type: local, path: components}  # vendored from esphome#23000
-    components: [ssocr_reader]
+  - source: {type: local, path: components}
 
 ############## General configuration
 
@@ -94,38 +84,6 @@ api:
 #     max_restore_data_length: 254
 #     # initial_value: "\"[]\""
 #     initial_value: '"[[0,19,40,91],[64,16,104,96],[129,16,169,96],[192,13,232,93],[254,11,294,91],[320,13,360,93],[380,10,420,90],[447,10,487,90]]"'
-
-esp32_camera_utils:
-  id: ${id_prefix}_camera_utils
-  camera_id: ${id_prefix}_espcam
-  # debug: true
-  ### Zoom is available for OV2640, OV3660, OV5640, SC101IOT and SC030IOT.
-  ### Coordinates are in the esp32_camera resolution (default 640x480), not the
-  ### full sensor. Prefer esp32_camera.window; camera_window is a compatibility alias.
-  # camera_window:
-  #   offset_x: 400 # multiple of 4
-  #   offset_y: 100 # multiple of 4
-  #   width: 160 # multiple of 4 or 16 if rotation enabled
-  #   height: 240 # multiple of 4 or 16 if rotation enabled
-
-  # enable_rotation: true
-  # rotation: 270 # 0, 90, 180, 270 (special case built-in "accelerated" for 90, 180, 270 )
-
-  # enable_scaler: true
-  # scaler:
-  #   width: 640
-  #   height: 480
-
-  # enable_cropper: true
-  # cropper:
-  #   width: 320
-  #   height: 240
-  #   offset_x: 0
-  #   offset_y: 0
-
-  # enable_drawing: true
-
-  # debug_memory: true
 
 # optional : flash light at taking image
 flash_light_controller:
@@ -228,7 +186,6 @@ packages:
   # Component-specific controls (uncomment to disable individual controls)
   # - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
   - !include components/flash_light_controller/flash_light_controller_controls.yaml
-  - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
   # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml
   - !include camera_options.yaml
   - !include esp32_camera.yaml

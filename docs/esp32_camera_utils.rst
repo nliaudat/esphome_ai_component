@@ -8,12 +8,15 @@ esp32_camera_utils
 The ``esp32_camera_utils`` component provides image processing utilities
 including camera windowing (digital zoom), cropping, scaling, rotation (JPEG and
 Raw formats), drawing and format conversion using the ``esp_new_jpeg``
-library. It is auto-loaded by ``meter_reader_tflite`` and can also be used
-standalone.
+library. It is auto-loaded and configured by ``meter_reader_tflite``, so a
+meter reader configuration needs no ``esp32_camera_utils:`` block: set the
+rotation with ``meter_reader_tflite: rotation:`` and the sensor window with
+``esp32_camera: window:``. The options below are for a standalone use or an
+existing configuration; set the rotation in one place only.
 
 .. note::
 
-    Requires ESPHome **2026.11** or later. Windowing uses the native
+    Requires ESPHome **2026.12** or later. Windowing uses the native
     ``esp32_camera`` window API (:pr:`20480`), so the component no longer
     writes sensor registers itself.
 

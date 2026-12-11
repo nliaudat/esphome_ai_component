@@ -1,61 +1,13 @@
-# INTERNAL `external_components` entries for every config that runs a TFLite
-# model on the current (`next`) branch: the project components are compiled
-# straight from ./components (no network, no clone, edits in the working tree
-# apply on the next `esphome compile`).
+# `external_components` entry shared by the configs that run a TFLite model.
 #
-# Usage (top of the config, e.g. config_prokyber_s3.yaml):
+# Usage (top of the config):
 #   external_components: !include tflite_internal_components.yaml
 #
-# The `external_components:` key is just ESPHome's name for the mechanism, which
-# is why this pair of files exists:
-#   - tflite_internal_components.yaml : project components from ./components
-#   - tflite_external_components.yaml : same layout, documented for the shared
-#     include used by the shipped configs
-#
-# TFLite layout on this branch (the split series #21282-#21287 plus #23037, with
-# #23267 carrying the tflite_micro_runtime core of #21288 and its results layer):
-#   - meter_reader_tflite is a consumer only; the model is declared once in a
-#     `tflite_micro_runtime:` entry and referenced by ID (`model: <runtime_id>`).
-#   - tflite_micro_runtime auto-loads the other library components. They are
-#     copies of their ESPHome PRs (see components/VENDORED.md), listed one
-#     entry per PR to keep the PR number next to each component.
-#   - A standalone model uses a kind entry instead (`tflite_image:`,
-#     `tflite_detection:`, ..., or `tflite_camera:` for camera frames); the
-#     kind auto-loads the runtime and there is no runtime entry for it.
-#   - tflite_micro_helper (the monolithic predecessor) was removed: image models
-#     use tflite_micro_runtime above, and micro_wake_word is the upstream
-#     self-contained component. Do not load two TFLite runtimes in one build,
-#     they pin different esp-tflite-micro/esp-nn versions.
+# One local source with no `components:` list: ESPHome only compiles the
+# components a config uses, and they load what they need (tflite_micro_runtime
+# brings the whole TFLite stack, a model kind such as tflite_image brings the
+# runtime). The components submitted to ESPHome are copies of their PRs, see
+# components/VENDORED.md. Their copies of `camera` and `camera_encoder` replace
+# ESPHome's built-in ones.
 
-# 1. Project-only components (local sources).
-- source:
-    type: local
-    path: components
-  components:
-    - meter_reader_tflite
-    - esp32_camera_utils
-    - flash_light_controller
-    - value_validator
-    - data_collector
-    - analog_gauge_reader_legacy
-    - ssocr_reader_legacy
-
-# 2. Split TFLite components, copied from their ESPHome PRs (esphome/esphome).
-- source: {type: local, path: components}  # vendored from esphome#21282
-  components: [tflite_model_source]
-- source: {type: local, path: components}  # vendored from esphome#21283
-  components: [tflite_op_processor]
-- source: {type: local, path: components}  # vendored from esphome#21284
-  components: [tflite_memory_handler]
-- source: {type: local, path: components}  # vendored from esphome#21285
-  components: [tflite_output_processor]
-- source: {type: local, path: components}  # vendored from esphome#21286
-  components: [tflite_model_loader]
-- source: {type: local, path: components}  # vendored from esphome#21287
-  components: [tflite_model_debug]
-- source: {type: local, path: components}  # vendored from esphome#23037
-  components: [tflite_model_io]
-- source: {type: local, path: components}  # vendored from esphome#23267
-  components: [tflite_micro_runtime]
-- source: {type: local, path: components}  # vendored from esphome#23455
-  components: [tflite_invoke_lock]
+- source: {type: local, path: components}

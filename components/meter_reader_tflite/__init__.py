@@ -15,6 +15,7 @@ from esphome.const import (
     CONF_INTERNAL,
     CONF_MODEL,
     CONF_NAME,
+    CONF_ROTATION,
     CONF_UNIT_OF_MEASUREMENT,
 )
 from esphome.core import CORE
@@ -113,6 +114,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_CAMERA_ID): cv.use_id(esp32_camera.ESP32Camera)
         if CORE.target_platform == "esp32"
         else cv.string,
+        # Degrees, applied to the decoded frame before the crop zones are cut:
+        # 90/180/270 or any angle (e.g. -13 to level a tilted digit row).
+        cv.Optional(CONF_ROTATION, default=0.0): cv.float_range(min=-360, max=360),
         cv.Optional(CONF_DECODER_ID): cv.use_id(CameraDecoder)
         if CameraDecoder
         else cv.invalid(
@@ -229,6 +233,15 @@ def _final_validate(config):
             "on_result: remove on_result, or use the meter's value_sensor",
             path=[CONF_MODEL],
         )
+    utils = fv.full_config.get().get("esp32_camera_utils")
+    if isinstance(utils, list):
+        utils = utils[0] if utils else None
+    if config[CONF_ROTATION] != 0 and utils and utils.get(CONF_ROTATION, 0) != 0:
+        raise cv.Invalid(
+            "Set the rotation once, on meter_reader_tflite; remove it from "
+            "esp32_camera_utils (the esp32_camera_utils block is no longer needed)",
+            path=[CONF_ROTATION],
+        )
     if CONF_DECODER_ID not in config:
         return config
     decoder = fv.get_declaring_config(config[CONF_DECODER_ID])
@@ -241,8 +254,8 @@ def _final_validate(config):
         )
     if decoder.get("rotation", 0) != 0:
         raise cv.Invalid(
-            "Leave the decoder's rotation at 0 and set the rotation in "
-            "esp32_camera_utils, which the crop zones follow",
+            "Leave the decoder's rotation at 0 and set the rotation on "
+            "meter_reader_tflite, which the crop zones follow",
             path=[CONF_DECODER_ID],
         )
     return config
@@ -324,8 +337,13 @@ async def to_code(config):
             camera_utils_id = conf[CONF_ID]
 
     if camera_utils_id:
+        # esp32_camera_utils is auto-loaded, so it exists even when the user writes
+        # no esp32_camera_utils block; the meter configures it.
         utils_var = await cg.get_variable(camera_utils_id)
         cg.add(var.set_esp32_camera_utils(utils_var))
+        if config[CONF_ROTATION] != 0:
+            cg.add(utils_var.set_rotation(config[CONF_ROTATION]))
+            cg.add_define("USE_CAMERA_ROTATOR")
 
     # Auto-enable rotation if esp32_camera_utils is present
     cg.add_define("USE_SERVICE_DEBUG")

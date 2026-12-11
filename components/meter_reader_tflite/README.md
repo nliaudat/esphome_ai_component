@@ -130,15 +130,15 @@ tflite_micro_runtime:
 ### Image Rotation
 
 **Image Rotation**:
-Rotation is configured on the **`esp32_camera_utils`** component (it is no longer a `meter_reader_tflite` option). It rotates the camera image by 90, 180, or 270 degrees, or by an arbitrary angle (e.g. `-13` to level a tilted digit row). Define crop zones on the rotated image. Arbitrary angles require a JPEG camera format and add roughly 0.3 s per reading on an ESP32-S3 with PSRAM; RAW formats (RGB888, RGB565, GRAYSCALE, YUV422) only support 0/90/180/270. This is useful if your camera is mounted sideways, upside down or slightly tilted.
+Rotation is the `rotation` option of `meter_reader_tflite`. It rotates the camera image by 90, 180, or 270 degrees, or by an arbitrary angle (e.g. `-13` to level a tilted digit row). Define crop zones on the rotated image. Arbitrary angles require a JPEG camera format and add roughly 0.3 s per reading on an ESP32-S3 with PSRAM; RAW formats (RGB888, RGB565, GRAYSCALE, YUV422) only support 0/90/180/270. This is useful if your camera is mounted sideways, upside down or slightly tilted.
 
 ```yaml
-esp32_camera_utils:
-  id: my_camera_utils
-  camera_id: my_camera
-  enable_rotation: true
+meter_reader_tflite:
+  # ...
   rotation: 90.0 # clockwise degrees; 0/90/180/270 are hardware-optimized, other values use software rotation
 ```
+
+The image processing is done by `esp32_camera_utils`, which `meter_reader_tflite` loads and configures itself, so no `esp32_camera_utils:` block is needed. An existing block still works, but set the rotation in one place only.
 
 > [!IMPORTANT]
 > **Important Note on "Link to HA"**:
@@ -183,7 +183,7 @@ meter_reader_tflite:
   decoder_id: meter_decoder
 ```
 
-Keep the decoder's `rotation` at 0 and set rotation in `esp32_camera_utils`.
+Keep the decoder's `rotation` at 0 and set `rotation` on `meter_reader_tflite`.
 A 90, 180 or 270 degree rotation and the preview still use the built-in decode.
 
 ## 🔀 Running other models

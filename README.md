@@ -49,7 +49,7 @@ The repository allows you to use specific components based on your needs:
 | Component | Description |
 |-----------|-------------|
 | **[value_validator](./components/value_validator)** | Robust validation engine for meter readings. Eliminates outliers, tracks history, prevents impossible value jumps, and supports dial-aware digit correction when combined with `analog_gauge_reader_runner` (or the legacy reader). Outputs float values when either reader is active. Publishes a separate `validated_value_sensor` (only on accept) while the raw value_sensor always shows raw digits. |
-| **[esp32_camera_utils](./components/esp32_camera_utils)** | Powerful image processing utilities. Handles cropping, scaling, rotation (JPEG/Raw), and format conversion using `esp_new_jpeg` library. |
+| **[esp32_camera_utils](./components/esp32_camera_utils)** | Image processing helper, loaded by `meter_reader_tflite` itself: no `esp32_camera_utils:` block is needed. Powerful image processing utilities. Handles cropping, scaling, rotation (JPEG/Raw), and format conversion using `esp_new_jpeg` library. |
 | **`tflite_micro_runtime`** | TFLite Micro runtime for **image** and **audio** models: tensor arena, op resolver, interpreter, input preprocessing and output post-processing. Declare one entry per model and reference it by ID. Fetched as an external component (see [Installation](#1-installation)). |
 | **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), and verifies it (CRC32); the debug helper adds the optional model debug sensors/text. |
 | **`tflite_model_source`** / **`tflite_model_io`** / **`tflite_op_processor`** / **`tflite_memory_handler`** / **`tflite_output_processor`** | Auto-loaded building blocks of the runtime (source resolution, model file reading, operator registration/ESP-NN kernels, arena sizing, output decoding). |
@@ -182,7 +182,7 @@ meter_reader_tflite:
   crop_zones_global: my_crop_zones
 ```
 
-> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is configured on `esp32_camera_utils`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is the `rotation` option of `meter_reader_tflite`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
 
 > **Model storage:** by default the model is stored in flash. `compressed: true` stores it as a zlib stream and inflates it into RAM while loaded. A `type: filesystem` model is read from a mounted SD card (`sd_mmc_card` from [n-serrette/esphome_sd_card](https://github.com/n-serrette/esphome_sd_card), mounted at `/sdcard`); the firmware keeps only its path, size and CRC32, and a missing or different file fails to load. The two options cannot be combined. See [Compressed models](./components/meter_reader_tflite/README.md#compressed-models) and [Model on an SD card](./components/meter_reader_tflite/README.md#model-on-an-sd-card).
 
@@ -276,7 +276,7 @@ meter_reader_tflite:
 ```
 
 > [!NOTE]
-> **Rotation behavior**: The `rotation` setting lives on `esp32_camera_utils` and only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
+> **Rotation behavior**: The `rotation` option of `meter_reader_tflite` only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
 
 ### 3. Runtime Configuration (Home Assistant)
 

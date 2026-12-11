@@ -1,46 +1,13 @@
-# Shared `external_components` entries for every config that runs a TFLite model.
+# `external_components` entry shared by the configs that run a TFLite model.
 #
 # Usage (top of the config):
 #   external_components: !include tflite_external_components.yaml
 #
-# Two groups:
-#   1. Project-only components, compiled from ./components in this repo.
-#   2. The split TFLite components, copied from their ESPHome PRs into
-#      ./components until they are merged (see components/VENDORED.md). One
-#      entry per PR keeps the PR number next to each component. The library
-#      set is #21282-#21287 plus #23037 (tflite_model_io); #23267 carries
-#      tflite_micro_runtime, its results layer stacked on the #21288 core. The
-#      model-kind components (#23109-#23115) and the camera runner (#23211) are
-#      only needed by a config that uses them.
+# One local source with no `components:` list: ESPHome only compiles the
+# components a config uses, and they load what they need (tflite_micro_runtime
+# brings the whole TFLite stack, a model kind such as tflite_image brings the
+# runtime). The components submitted to ESPHome are copies of their PRs, see
+# components/VENDORED.md. Their copies of `camera` and `camera_encoder` replace
+# ESPHome's built-in ones.
 
-# 1. Project-only components (local sources).
-- source:
-    type: local
-    path: components
-  components:
-    - meter_reader_tflite
-    - esp32_camera_utils
-    - flash_light_controller
-    - value_validator
-    - analog_gauge_reader_legacy
-    - data_collector
-
-# 2. Split TFLite components, copied from their ESPHome PRs.
-- source: {type: local, path: components}  # vendored from esphome#21282
-  components: [tflite_model_source]
-- source: {type: local, path: components}  # vendored from esphome#21283
-  components: [tflite_op_processor]
-- source: {type: local, path: components}  # vendored from esphome#21284
-  components: [tflite_memory_handler]
-- source: {type: local, path: components}  # vendored from esphome#21285
-  components: [tflite_output_processor]
-- source: {type: local, path: components}  # vendored from esphome#21286
-  components: [tflite_model_loader]
-- source: {type: local, path: components}  # vendored from esphome#21287
-  components: [tflite_model_debug]
-- source: {type: local, path: components}  # vendored from esphome#23037
-  components: [tflite_model_io]
-- source: {type: local, path: components}  # vendored from esphome#23267
-  components: [tflite_micro_runtime]
-- source: {type: local, path: components}  # vendored from esphome#23455
-  components: [tflite_invoke_lock]
+- source: {type: local, path: components}
