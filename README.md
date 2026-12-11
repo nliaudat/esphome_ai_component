@@ -351,7 +351,7 @@ meter_reader_tflite:
 
 **❌ Every image produces the same reading (e.g. `88888` or `00000`)**
 - **Cause**: The ESP-NN optimized kernels shipped with `esp-nn` < 1.4.0 had correctness bugs on ESP32-S3 (3x3 conv im2col, depthwise conv, fully-connected, MEAN, softmax), which made some quantized uint8 digit models return a constant class ([issue #196](https://github.com/nliaudat/esphome_ai_component/issues/196)).
-- **Fixed**: the TFLite runtime now pins `espressif/esp-tflite-micro` v1.4.1 + `espressif/esp-nn` v1.5.0 (upstream `micro_wake_word` pins the same), and the S3 board files no longer force the ANSI C kernels. Update the component and rebuild (the sdkconfig is regenerated automatically).
+- **Fixed**: the TFLite runtime now pins `espressif/esp-tflite-micro` v1.4.4 + `espressif/esp-nn` v1.6.0, and the S3 board files no longer force the ANSI C kernels. Update the component and rebuild (the sdkconfig is regenerated automatically).
 - **Fallback**: if you pin an older esp-nn yourself (or want a bit-exact reference run), force the ANSI C kernels — slower, but unaffected by the S3 asm bugs:
 ```yaml
 esp32:
@@ -375,7 +375,7 @@ esp32_camera:
 
 ### Performance Tips
 1. **Use quantized models** (int8) for better performance
-2. **ESP-NN kernels**: the optimized kernels are enabled by default and are correct with the pinned `esp-nn` v1.5.0 (`tflite_micro_runtime` and `micro_wake_word`); the ANSI C kernels are only a debugging fallback (see Troubleshooting)
+2. **ESP-NN kernels**: the optimized kernels are enabled by default and are correct with the pinned `esp-nn` v1.6.0 (`tflite_micro_runtime`); the ANSI C kernels are only a debugging fallback (see Troubleshooting)
 3. **Use appropriate tensor_arena_size** (already calculated per model)
 
 ## 🔄 Backward Compatibility

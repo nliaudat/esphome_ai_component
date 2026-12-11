@@ -7,9 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace tflite {
-class MicroResourceVariables;
-}  // namespace tflite
+// Included rather than forward-declared: from esp-tflite-micro 1.4.2 the class lives in
+// tflite::micro and tflite::MicroResourceVariables is an alias.
+#include "tensorflow/lite/micro/micro_resource_variable.h"
 
 namespace esphome::tflite_memory_handler {
 

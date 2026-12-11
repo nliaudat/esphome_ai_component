@@ -166,8 +166,8 @@ Configuration variables
       model on one frame; it is not a multi-crop reader. For several dials out
       of one frame, use ``meter_reader_tflite`` with zone crops.
     * **Plain runtime entry.** ``tflite_micro_runtime`` on its own stays valid
-      for a consumer that fills the input tensor itself: this repository's
-      ``meter_reader_tflite`` and the upstream ``micro_wake_word``. The
+      for a consumer that fills the input tensor itself, such as this
+      repository's ``meter_reader_tflite``. The
       consumer reads ``input_tensor()`` / ``output_tensor()`` or calls
       ``run_inference_on_buffer()``.
 
@@ -220,7 +220,7 @@ Neither the file name nor a ``.txt`` report next to the model is read.
 
 An image model whose input is not ``[1, H, W, C]``, an audio model whose input
 is not ``[1, frames, features]``, or a model that needs an operator missing from
-esp-tflite-micro 1.4.1 is rejected during validation, with the offending
+esp-tflite-micro 1.4.4 is rejected during validation, with the offending
 operator names listed.
 
 Model caching
@@ -238,8 +238,9 @@ Dependencies
 
 - ``esp32`` (required)
 - ``tflite_model_source`` (required; the others are auto-loaded)
-- ``espressif/esp-tflite-micro`` 1.4.1 (IDF component)
-- ``espressif/esp-nn`` 1.5.0 (IDF component)
+- ``espressif/esp-tflite-micro`` 1.4.4 (IDF component). ESPHome's
+  ``micro_wake_word`` needs 1.4.1 and does not build in the same configuration
+- ``espressif/esp-nn`` 1.6.0 (IDF component)
 - ``esphome/esp-micro-speech-features`` 1.2.3 (audio models only)
 
 Migration from ``tflite_micro_helper``

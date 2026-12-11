@@ -178,6 +178,6 @@ Dependencies (former)
 ---------------------
 
 - ``espressif/esp-tflite-micro`` 1.4.1
-- ``espressif/esp-nn`` 1.4.2 (the split series and upstream ``micro_wake_word``
-  now pin 1.5.0)
+- ``espressif/esp-nn`` 1.4.2 (the split series now pins 1.6.0, upstream
+  ``micro_wake_word`` 1.5.0)
 - ``esphome/esp-micro-speech-features`` 1.2.3 (audio models only)
