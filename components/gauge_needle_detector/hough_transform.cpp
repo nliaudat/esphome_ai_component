@@ -13,7 +13,7 @@ namespace {
 
 /// Votes edge pixels into a radial histogram, weighted by edge magnitude.
 constexpr int VOTE_MAGNITUDE_MIN = 40;
-constexpr int VOTE_MAGNITUDE_MIN_SQ = VOTE_MAGNITUDE_MIN * VOTE_MAGNITUDE_MIN;
+constexpr int VOTE_MAGNITUDE_REJECT_SQ = (VOTE_MAGNITUDE_MIN + 1) * (VOTE_MAGNITUDE_MIN + 1);
 /// Magnitudes of 255 and more cast the same vote.
 constexpr int VOTE_MAX_SQ = 255 * 255;
 
@@ -48,14 +48,12 @@ DetectionResult detect_hough(const uint8_t *filtered, const ScanWindow &window, 
                      filtered[(y - 1) * window.width + (x + 1)] + filtered[(y + 1) * window.width + (x - 1)] +
                      2 * filtered[(y + 1) * window.width + x] + filtered[(y + 1) * window.width + (x + 1)];
 
-      // Squared comparisons first: most pixels are not edges and need no square root.
+      // int(sqrt(m)) <= MIN holds exactly when m < (MIN + 1)^2, so one squared test rejects before the sqrt.
       const int magnitude_sq = gx * gx + gy * gy;
-      if (magnitude_sq <= VOTE_MAGNITUDE_MIN_SQ)
+      if (magnitude_sq < VOTE_MAGNITUDE_REJECT_SQ)
         continue;
       const int magnitude =
           magnitude_sq >= VOTE_MAX_SQ ? 255 : static_cast<int>(std::sqrt(static_cast<float>(magnitude_sq)));
-      if (magnitude <= VOTE_MAGNITUDE_MIN)
-        continue;
 
       float theta = radians_to_degrees(std::atan2(static_cast<float>(dy), static_cast<float>(dx)));
       if (theta < 0)
