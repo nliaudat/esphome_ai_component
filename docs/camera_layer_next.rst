@@ -13,7 +13,7 @@ This branch exercises the camera-layer pull requests together:
   adds a display image platform and ``camera::COMPONENT_REQUESTER``. It calls
   ``cg.static_buffer(psram=...)``, which needs
   [esphome#22334](https://github.com/esphome/esphome/pull/22334): not in the
-  2026.11.0 release (``TypeError`` on ``psram``), builds on ``2026.12.0-dev``.
+  2026.11 releases (``TypeError`` on ``psram``), included in 2026.12.0.
 - `esp32_camera` window warning
   ([esphome#22768](https://github.com/esphome/esphome/pull/22768)) warns at
   config time when a ``window`` reaches past the ``resolution``.
@@ -23,13 +23,13 @@ The local ``camera`` component
 
 ``components/camera/`` in this repository is a copy of the ``camera`` component
 with the additions of both PRs. It was needed while each PR carried only its own
-change to ``camera.h``; their camera files are now identical to this copy, so a
-configuration can load ``camera`` from one of them instead. The root test
-configurations take ``camera`` and ``camera_decoder`` from #22767. Some build
-fixtures still use the local copy.
+change to ``camera.h``; their camera files are now identical to this copy.
+The configurations and build fixtures load ``camera`` and the other camera
+components (``camera_decoder``, ``camera_encoder``, ``camera_image``) from the
+copies in ``components/`` (see ``components/VENDORED.md``).
 
-This is test scaffolding. Remove it, and the ``camera`` entries from the
-fixtures, once the two PRs are merged and ``dev`` carries both changes.
+Remove the copies, and their names from the configurations, once the two PRs
+are merged and ESPHome carries both changes.
 
 Fixtures
 --------
@@ -40,7 +40,8 @@ Fixtures
   ``camera_image`` and both ``*_runner`` readers through a shared
   ``camera_decoder``, which is the coexistence proof.
 - ``tests/components/esp32_camera_window/`` — loads ``esp32_camera`` from
-  #22768 with a window that reaches past the frame, and checks the warning.
+  the #22768 PR head (not copied) with a window that reaches past the frame,
+  and checks the warning.
 - ``tests/components/analog_gauge_reader_runner/`` and
   ``tests/components/ssocr_reader_runner/`` — the readers on the overlay.
 

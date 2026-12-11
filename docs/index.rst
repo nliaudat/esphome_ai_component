@@ -28,11 +28,12 @@ This project provides a modular framework for running TensorFlow Lite Micro mode
 Installation
 ------------
 
-Requires ESPHome **2026.11** or later.
+Requires ESPHome **2026.12** or later.
 
-The TFLite stack is split into nine components that are still shipped as
-upstream PR heads, so each one needs its own ``source`` entry. The runtime
-auto-loads the other eight.
+The TFLite stack is split into nine components submitted to ESPHome. Until
+their pull requests are merged, this repository ships a copy of each one (see
+``components/VENDORED.md``), so they load from the same ``source`` as the
+project components. The runtime auto-loads the other eight.
 
 .. code-block:: yaml
 
@@ -47,32 +48,21 @@ auto-loads the other eight.
           - value_validator
           - esp32_camera_utils
           - flash_light_controller
+          # TFLite stack: the runtime plus the components it auto-loads
+          - tflite_micro_runtime
+          - tflite_model_source
+          - tflite_op_processor
+          - tflite_memory_handler
+          - tflite_output_processor
+          - tflite_model_loader
+          - tflite_model_debug
+          - tflite_model_io
+          - tflite_invoke_lock
 
-      # TFLite stack: the runtime plus the components it auto-loads
-      - source: github://pr#21282
-        components: [tflite_model_source]
-      - source: github://pr#21283
-        components: [tflite_op_processor]
-      - source: github://pr#21284
-        components: [tflite_memory_handler]
-      - source: github://pr#21285
-        components: [tflite_output_processor]
-      - source: github://pr#21286
-        components: [tflite_model_loader]
-      - source: github://pr#21287
-        components: [tflite_model_debug]
-      - source: github://pr#23037
-        components: [tflite_model_io]
-      # PR 23267 is the PR 21288 runtime core plus its results layer
-      - source: github://pr#23267
-        components: [tflite_micro_runtime]
-      - source: github://pr#23455
-        components: [tflite_invoke_lock]
-
-The repository's root test configurations also load the upstream camera
-components from their PR heads: ``config.yaml`` uses ``camera_decoder``
+The repository's root test configurations also load the copies of the camera
+components submitted to ESPHome: ``config.yaml`` uses ``camera_decoder``
 (:pr:`22767`) and ``tflite_camera`` (:pr:`23211`), and the analog gauge and
-seven-segment configurations use the upstream ``analog_gauge_reader``
+seven-segment configurations use ``analog_gauge_reader``
 (:pr:`22989`) and ``ssocr_reader`` (:pr:`23000`).
 
 ``tflite_micro_helper`` has been **removed**; its page documents the old

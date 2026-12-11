@@ -1,7 +1,7 @@
 # ESPHome build test: analog_gauge_reader_runner
 #
 # The runner is local; it consumes the upstream `camera_decoder` (PR 22767) and
-# `gauge_needle_detector` (PR 22985) components from their PR heads.
+# `gauge_needle_detector` (PR 22985) components, copied from their ESPHome PRs into ../../../components.
 
 esphome:
   name: test-gauge-runner

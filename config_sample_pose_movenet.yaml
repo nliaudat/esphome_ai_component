@@ -37,7 +37,7 @@ tflite_pose:
           ESP_LOGI("pose", "keypoints: %u", (unsigned) id(${id_prefix}_pose_decoder)->keypoint_count());
 
 packages:
-  # The audio component, fetched from the PR head until it is merged
+  # The model-kind components, copied from ESPHome PRs into ./components until merged (see components/VENDORED.md)
   - external_components:
       - source: {type: local, path: components}  # vendored from esphome#23112
         components: [tflite_pose]

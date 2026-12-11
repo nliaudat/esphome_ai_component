@@ -79,7 +79,7 @@ algorithms your configuration names.
 
 ## Requirements
 
-- ESPHome 2026.11 or later.
-- The `camera_decoder` and `gauge_needle_detector` components from their PR
-  heads (see `tests/components/analog_gauge_reader_runner/common.yaml` for the
-  `external_components` entries).
+- ESPHome 2026.12 or later.
+- `camera`, `camera_decoder` and `gauge_needle_detector`, which this repository
+  ships until their ESPHome PRs are merged (see `../VENDORED.md`); list them in
+  the same `external_components` source as `analog_gauge_reader_runner`.

@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0%20OR%20MIT-blue)](https://github.com/nliaudat/esphome_ai_component)
 
 > [!IMPORTANT]
-> **The `next` branch needs ESPHome 2026.12.0-dev (or newer).** It is built and tested on that dev release (`pip install --pre esphome`, or ESPHome built from `dev`). The 2026.11.0 release is not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
+> **The `next` branch needs ESPHome 2026.12.0 (or newer).** It is tested on 2026.12.0b2 (`pip install --pre esphome` until 2026.12.0 is released). The 2026.11 releases are not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
 
 ## 🚀 Overview
 
@@ -56,11 +56,11 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
-| **[camera](./components/camera)** | Local copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)), used by the build tests. See [camera_layer_next](./docs/camera_layer_next.rst). |
+| **[camera](./components/camera)** | Copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)). See [camera_layer_next](./docs/camera_layer_next.rst). |
 
 ### ESPHome Components (upstream pull requests)
 
-These components are submitted to [ESPHome](https://github.com/esphome/esphome) and live in their pull requests, not in this repository. While a pull request is open, load its component with `source: github://pr#<number>` (see [Installation](#1-installation)). Where two pull requests are listed, the second builds on the first.
+These components are submitted to [ESPHome](https://github.com/esphome/esphome). Until their pull requests are merged, this repository ships a copy of each one in [`components/`](./components), taken from the pull request head listed in [components/VENDORED.md](./components/VENDORED.md), so they load from the same `source` as the project components (see [Installation](#1-installation)). Where two pull requests are listed, the second builds on the first. The components marked *not included* are not copied; load them with `source: github://pr#<number>` if you need them.
 
 #### Camera
 
@@ -68,7 +68,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome) 
 |---|---|---|
 | `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | JPEG decoder shared by camera consumers |
 | `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | Camera frames as an `image` for displays |
-| `esp32_camera` | [#22768](https://github.com/esphome/esphome/pull/22768) | Change: warns when a window extends past the resolution |
+| `esp32_camera` | [#22768](https://github.com/esphome/esphome/pull/22768) | Change: warns when a window extends past the resolution (*not included*) |
 
 #### Readers without AI
 
@@ -98,16 +98,16 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome) 
 | Component | Pull request | Description |
 |---|---|---|
 | `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | Image classification |
-| `tflite_detection` | [#23110](https://github.com/esphome/esphome/pull/23110), [#23385](https://github.com/esphome/esphome/pull/23385) | Object detection; raw YOLOv5 and YOLOv8 outputs |
+| `tflite_detection` | [#23110](https://github.com/esphome/esphome/pull/23110), [#23385](https://github.com/esphome/esphome/pull/23385) | Object detection; raw YOLOv5 and YOLOv8 outputs (#23385 *not included*) |
 | `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | Pixel segmentation |
 | `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | Keypoints |
 | `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | Feature vectors |
 | `tflite_text` | [#23114](https://github.com/esphome/esphome/pull/23114), [#23386](https://github.com/esphome/esphome/pull/23386) | Text; on-device WordPiece tokenizer |
-| `tflite_audio` | [#23115](https://github.com/esphome/esphome/pull/23115) | Streaming audio |
+| `tflite_audio` | [#23115](https://github.com/esphome/esphome/pull/23115), [#23647](https://github.com/esphome/esphome/pull/23647) | Streaming audio; manifest tuning values (#23647 *not included*) |
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
-| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387), [#23454](https://github.com/esphome/esphome/pull/23454) | Changes: multi-class and non-streaming audio models; shared invoke lock |
+| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387), [#23454](https://github.com/esphome/esphome/pull/23454) | Changes: multi-class and non-streaming audio models; shared invoke lock (*not included*) |
 
 ### Legacy
 
@@ -127,7 +127,7 @@ esphome compile config.yaml
 
 ### 1. Installation
 
-> **ESPHome version: 2026.12.0-dev or newer.** Most components only need 2026.11 (the `esphome_min_version` in the configs), but `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) needs a core that includes [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`). That is not in the 2026.11.0 release, where it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`. It builds on `2026.12.0-dev`.
+> **ESPHome version: 2026.12.0 or newer** (the `esphome_min_version` in the configs; tested on 2026.12.0b2). `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) needs [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`), which is not in the 2026.11 releases: there it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`.
 
 ***A detailed procedure for setting up is available in [wiki/setup page](https://github.com/nliaudat/esphome_ai_component/wiki/Setup)***
 
@@ -151,27 +151,17 @@ external_components:
       - flash_light_controller
       - data_collector        # Optional: For collecting training data
 
-  # TFLite stack: the model runtime plus the components it auto-loads.
-  # One `source` carries a single ref, so they are listed one per source.
-  - source: github://pr#21282
-    components: [tflite_model_source]
-  - source: github://pr#21283
-    components: [tflite_op_processor]
-  - source: github://pr#21284
-    components: [tflite_memory_handler]
-  - source: github://pr#21285
-    components: [tflite_output_processor]
-  - source: github://pr#21286
-    components: [tflite_model_loader]
-  - source: github://pr#21287
-    components: [tflite_model_debug]
-  - source: github://pr#23037
-    components: [tflite_model_io]
-  # PR 23267 is the PR 21288 runtime core plus its results layer.
-  - source: github://pr#23267
-    components: [tflite_micro_runtime]   # Required for meter_reader_tflite
-  - source: github://pr#23455
-    components: [tflite_invoke_lock]
+      # TFLite stack (copies of the ESPHome PRs, see components/VENDORED.md):
+      # the model runtime plus the components it auto-loads.
+      - tflite_micro_runtime  # Required for meter_reader_tflite
+      - tflite_model_source
+      - tflite_op_processor
+      - tflite_memory_handler
+      - tflite_output_processor
+      - tflite_model_loader
+      - tflite_model_debug
+      - tflite_model_io
+      - tflite_invoke_lock
 ```
 
 ### 2. Basic Configuration
@@ -222,7 +212,7 @@ meter_reader_tflite:
 
 #### Option B: Seven-Segment OCR Reader (No AI)
 
-The two `*_runner` readers use the upstream camera components, which are fetched from their PR heads until they are merged:
+The two `*_runner` readers use the camera components submitted to ESPHome, which this repository ships until they are merged:
 
 ```yaml
 external_components:
@@ -230,11 +220,7 @@ external_components:
       type: git
       url: https://github.com/nliaudat/esphome_ai_component
       ref: next
-    components: [ssocr_reader_runner, value_validator]
-  - source: github://pr#22767
-    components: [camera, camera_decoder]
-  - source: github://pr#22999
-    components: [seven_segment_ocr]
+    components: [ssocr_reader_runner, value_validator, camera, camera_decoder, seven_segment_ocr]
 
 camera_decoder:
   id: my_decoder
@@ -269,11 +255,7 @@ external_components:
       type: git
       url: https://github.com/nliaudat/esphome_ai_component
       ref: next
-    components: [analog_gauge_reader_runner, value_validator]
-  - source: github://pr#22767
-    components: [camera, camera_decoder]
-  - source: github://pr#22985
-    components: [gauge_needle_detector]
+    components: [analog_gauge_reader_runner, value_validator, camera, camera_decoder, gauge_needle_detector]
 
 camera_decoder:
   id: my_decoder

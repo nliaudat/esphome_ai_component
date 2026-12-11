@@ -1,7 +1,7 @@
 # ESPHome build test: ssocr_reader_runner
 #
 # The runner is local; it consumes the upstream `camera_decoder` (PR 22767) and
-# `seven_segment_ocr` (PR 22999) components from their PR heads.
+# `seven_segment_ocr` (PR 22999) components, copied from their ESPHome PRs into ../../../components.
 
 esphome:
   name: test-ssocr-runner

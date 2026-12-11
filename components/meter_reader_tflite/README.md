@@ -6,7 +6,7 @@ Model configuration is handled by the **`tflite_micro_runtime`** component. You 
 
 > **Note:** `model:` is a required **ID reference**. The old `model: "file.tflite"` string syntax has been removed — see [Migration from `tflite_micro_helper`](#migration-from-tflite_micro_helper) below.
 
-> **Requires ESPHome 2026.11 or later.**
+> **Requires ESPHome 2026.12 or later.**
 
 ## ⚙️ Configuration
 
@@ -174,8 +174,11 @@ output buffer can be reserved once at boot rather than allocated for every frame
 
 ```yaml
 external_components:
-  - source: github://pr#22767
-    components: [camera, camera_decoder]
+  - source:
+      type: git
+      url: https://github.com/nliaudat/esphome_ai_component
+      ref: next
+    components: [camera, camera_decoder] # copies of esphome#22767
 
 camera_decoder:
   id: meter_decoder

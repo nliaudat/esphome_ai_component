@@ -397,8 +397,7 @@ testing:
     - "Test minimal + full-feature configs"
     - "Test with and without optional dependencies"
     - "Split TFLite fixtures: model declared ONCE in a tflite_micro_runtime: entry, referenced by ID from meter_reader_tflite: model: <runtime_id>"
-    - "Split TFLite fixtures: fetch the 9 split components from github://pr#21282..#21287, #23037 (tflite_model_io), #23455 (tflite_invoke_lock) and #23267 (tflite_micro_runtime = #21288 core + results layer), one source per ref, + project components from ../../../components (type: local)"
-    - "esphome config on a fixture re-fetches the PR heads (~1 min): run it foreground and poll the redirected log"
+    - "Split TFLite fixtures: load the 9 split components (copies of PRs #21282..#21287, #23037, #23455 and #23267 = #21288 core + results layer, listed in components/VENDORED.md) and the project components from ../../../components (type: local)"
   lint_runner:
     command: "python script/run_lint.py"
     modes:

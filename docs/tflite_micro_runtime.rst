@@ -48,7 +48,7 @@ automatically:
 Requirements
 ------------
 
-- ESPHome **2026.11** or later.
+- ESPHome **2026.12** or later (the component alone also builds on 2026.11).
 - ESP32 target (the component is ``only_on_esp32``).
 - The model buffer is emitted with 16-byte alignment. ESPHome 2026.12 uses the
   ``align`` parameter of ``progmem_array()`` (upstream :pr:`22620`) for this; on
@@ -57,31 +57,28 @@ Requirements
 Installation
 ------------
 
-One ``source`` carries a single ref, so the nine components are listed one per
-PR head while the series is unmerged. :pr:`23267` is the :pr:`21288` runtime core
-plus its results layer (``on_result``), so it supplies ``tflite_micro_runtime``:
+While the series is unmerged, this repository ships a copy of the nine
+components (see ``components/VENDORED.md``). The ``tflite_micro_runtime`` copy
+comes from :pr:`23267`, which is the :pr:`21288` runtime core plus its results
+layer (``on_result``):
 
 .. code-block:: yaml
 
     external_components:
-      - source: github://pr#21282
-        components: [tflite_model_source]
-      - source: github://pr#21283
-        components: [tflite_op_processor]
-      - source: github://pr#21284
-        components: [tflite_memory_handler]
-      - source: github://pr#21285
-        components: [tflite_output_processor]
-      - source: github://pr#21286
-        components: [tflite_model_loader]
-      - source: github://pr#21287
-        components: [tflite_model_debug]
-      - source: github://pr#23037
-        components: [tflite_model_io]
-      - source: github://pr#23267
-        components: [tflite_micro_runtime]
-      - source: github://pr#23455
-        components: [tflite_invoke_lock]
+      - source:
+          type: git
+          url: https://github.com/nliaudat/esphome_ai_component
+          ref: next
+        components:
+          - tflite_micro_runtime
+          - tflite_model_source
+          - tflite_op_processor
+          - tflite_memory_handler
+          - tflite_output_processor
+          - tflite_model_loader
+          - tflite_model_debug
+          - tflite_model_io
+          - tflite_invoke_lock
 
 ``tflite_micro_runtime`` auto-loads the other eight, so none of these entries is
 needed once the components ship inside ESPHome.

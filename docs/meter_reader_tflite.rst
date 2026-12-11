@@ -9,7 +9,7 @@ The ``meter_reader_tflite`` component is the primary AI-powered meter reader
 using TensorFlow Lite Micro models. It orchestrates camera capture, inference,
 digit recognition, and result publishing.
 
-Requires ESPHome **2026.11** or later.
+Requires ESPHome **2026.12** or later.
 
 Model configuration lives in :doc:`tflite_micro_runtime`: the model is declared
 once in a ``tflite_micro_runtime`` entry and referenced by ID from
@@ -175,8 +175,11 @@ a ``camera_decoder``, whose output buffer can be reserved once at boot:
 .. code-block:: yaml
 
     external_components:
-      - source: github://pr#22767
-        components: [camera, camera_decoder]
+      - source:
+          type: git
+          url: https://github.com/nliaudat/esphome_ai_component
+          ref: next
+        components: [camera, camera_decoder]   # copies of esphome#22767
 
     camera_decoder:
       id: meter_decoder

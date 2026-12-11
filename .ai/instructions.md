@@ -4,7 +4,7 @@
 **Primary Goal:** Run TensorFlow Lite Micro models and computer vision algorithms on ESP32 devices within the ESPHome ecosystem
 **License:** Apache 2.0 OR MIT (dual license)
 **Target Boards:** ESP32, ESP32-S2, ESP32-S3 (optimized), ESP32-C3, ESP8266 (limited)
-**ESPHome Version:** 2026.11.0+ (C++20, ESP-IDF 5.5.2)
+**ESPHome Version:** 2026.12.0+ (C++20, ESP-IDF 5.5.2)
 
 **⚠️ When this file changes, `.ai/instructions.yaml` MUST be regenerated.**
 The YAML file is the token-optimized machine-readable derivative used by `.clinerules/` and `.greptile/`.
@@ -849,13 +849,12 @@ enables the grouped test runner to merge common configs.
 **Split TFLite components in fixtures (as of the split-series migration):**
 - `common.yaml` declares the model ONCE in a `tflite_micro_runtime:` entry and
   `meter_reader_tflite: model: <runtime_id>` references it by ID.
-- The nine split components are fetched from their PR heads (`github://pr#21282`
-  … `github://pr#21287`, `pr#23037` for `tflite_model_io`, `pr#23455` for `tflite_invoke_lock` and `pr#23267` for
-  `tflite_micro_runtime`, which is the `#21288` core plus its results layer; one
-  `source` per ref) and the project components from `../../../components`
-  (`type: local`).
-- `esphome config` on a fixture re-fetches the PR heads and takes ~1 min; run it
-  as a foreground command and poll the redirected log file.
+- The nine split components are copies of their ESPHome PR heads in
+  `components/` (see `components/VENDORED.md`; `tflite_micro_runtime` comes from
+  `#23267`, the `#21288` core plus its results layer). Fixtures load them, like
+  the project components, from `../../../components` (`type: local`).
+- Only `esp32_camera_window` (`#22768`) and `micro_wake_word` (`#23387`) still
+  fetch PR heads.
 
 **Run tests:**
 ```bash
