@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0%20OR%20MIT-blue)](https://github.com/nliaudat/esphome_ai_component)
 
 > [!IMPORTANT]
-> **The `next` branch needs ESPHome 2026.12.0 (or newer).** It is tested on 2026.12.0b2 (`pip install --pre esphome` until 2026.12.0 is released). The 2026.11 releases are not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
+> **This version needs ESPHome 2026.12.0 (or newer).** It is tested on 2026.12.0b3 (`pip install --pre esphome` until 2026.12.0 is released). The 2026.11 releases are not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
 
 ## 🚀 Overview
 
@@ -135,7 +135,7 @@ Add the repository to your ESPHome configuration:
 
 ```yaml
 external_components:
-  - source: github://nliaudat/esphome_ai_component@next
+  - source: github://nliaudat/esphome_ai_component
 ```
 
 That is all: no component list is needed. ESPHome only compiles the components your configuration uses, and each one loads what it needs (`meter_reader_tflite` brings `esp32_camera_utils`; `tflite_micro_runtime` brings the whole TFLite stack). The repository also ships copies of the components submitted to ESPHome (see [components/VENDORED.md](./components/VENDORED.md)); their copies of `camera` and `camera_encoder` replace ESPHome's built-in ones, which ESPHome reports as "External components are overriding built-in components".
@@ -192,7 +192,7 @@ The two `*_runner` readers use the camera components submitted to ESPHome, which
 
 ```yaml
 external_components:
-  - source: github://nliaudat/esphome_ai_component@next
+  - source: github://nliaudat/esphome_ai_component
 
 camera_decoder:
   id: my_decoder
@@ -223,7 +223,7 @@ ssocr_reader_runner:
 
 ```yaml
 external_components:
-  - source: github://nliaudat/esphome_ai_component@next
+  - source: github://nliaudat/esphome_ai_component
 
 camera_decoder:
   id: my_decoder
@@ -379,6 +379,8 @@ esp32_camera:
 3. **Use appropriate tensor_arena_size** (already calculated per model)
 
 ## 🔄 Backward Compatibility
+
+**Migrating an old configuration:** open [tools/migrate_config.html](./tools/migrate_config.html) in a browser (it runs offline), paste your YAML and press Convert. [docs/migration.rst](./docs/migration.rst) lists every change.
 
 If you need to use the old version, specify the legacy component:
 

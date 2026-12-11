@@ -65,7 +65,7 @@ layer (``on_result``):
 .. code-block:: yaml
 
     external_components:
-      - source: github://nliaudat/esphome_ai_component@next
+      - source: github://nliaudat/esphome_ai_component
 
 Do not list the components: ``tflite_micro_runtime`` (or a model kind such as
 ``tflite_image``) auto-loads the other eight. A ``components:`` list would hide

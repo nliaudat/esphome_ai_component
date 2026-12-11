@@ -25,6 +25,7 @@ This project provides a modular framework for running TensorFlow Lite Micro mode
     camera_layer_next
     esp_nn_s3_kernels
     calibration
+    migration
 
 Installation
 ------------
@@ -34,7 +35,7 @@ Requires ESPHome **2026.12** or later.
 .. code-block:: yaml
 
     external_components:
-      - source: github://nliaudat/esphome_ai_component@next
+      - source: github://nliaudat/esphome_ai_component
 
 No component list is needed: ESPHome only compiles the components the
 configuration uses, and each one loads what it needs (``tflite_micro_runtime``

@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Migrate an old configuration</title>
+    <!--
+      SPDX-License-Identifier: Apache-2.0 OR MIT
+      Converts an old ESPHome YAML of esphome_ai_component (tflite_micro_helper,
+      rotation and camera_window on esp32_camera_utils, ...) to the new
+      configuration (tflite_micro_runtime, ESPHome 2026.12+). Plain JavaScript, runs offline in the browser: open this
+      file directly, nothing is sent anywhere. The conversion edits the text line by
+      line, so comments, substitutions and !include tags are kept as they are.
+    -->
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { margin: 0 0 4px 0; font-size: 1.5em; }
+        p.lead { margin: 0 0 16px 0; color: #555; }
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+            padding: 16px;
+            margin-bottom: 16px;
+        }
+        .row { display: flex; gap: 16px; flex-wrap: wrap; }
+        .col { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; }
+        textarea {
+            width: 100%;
+            box-sizing: border-box;
+            height: 520px;
+            font-family: Consolas, 'Courier New', monospace;
+            font-size: 12.5px;
+            border: 1px solid #ccd;
+            border-radius: 4px;
+            padding: 8px;
+            resize: vertical;
+            white-space: pre;
+            tab-size: 2;
+        }
+        .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+        .toolbar h2 { margin: 0 auto 0 0; font-size: 1.1em; }
+        button {
+            background: #1f6feb;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 7px 14px;
+            font-size: 0.95em;
+            cursor: pointer;
+        }
+        button.secondary { background: #e8eaee; color: #333; }
+        button:hover { filter: brightness(1.08); }
+        label { font-size: 0.95em; }
+        select, input[type=text] { padding: 5px; border: 1px solid #ccd; border-radius: 4px; font-size: 0.95em; }
+        ul.report { margin: 0; padding-left: 20px; }
+        ul.report li { margin: 3px 0; }
+        li.change::marker { content: '✔  '; color: #1a7f37; }
+        li.warn::marker { content: '⚠  '; color: #bf8700; }
+        li.warn { color: #6e4b00; }
+        code { background: #eef0f3; padding: 1px 4px; border-radius: 3px; font-size: 0.92em; }
+        .muted { color: #777; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <h1>Migrate an old configuration to the new one</h1>
+    <p class="lead">
+        Paste or open an old YAML file (one with <code>tflite_micro_helper</code>, or with the rotation or
+        <code>camera_window</code> on <code>esp32_camera_utils</code>) and press <b>Convert</b>.
+        Everything runs in this page; nothing is uploaded. Comments, substitutions and
+        <code>!include</code> lines are kept. Check the result with <code>esphome config</code>.
+    </p>
+
+    <div class="card">
+        <div class="toolbar">
+            <label>External components source:
+                <select id="source">
+                    <option value="github">GitHub, default branch</option>
+                    <option value="github-next">GitHub, next branch</option>
+                    <option value="local">Local folder (a clone of the repository)</option>
+                    <option value="keep">Keep mine</option>
+                </select>
+            </label>
+            <label id="localPathLabel" style="display:none">path:
+                <input type="text" id="localPath" value="components" size="22">
+            </label>
+        </div>
+        <div class="muted">
+            With GitHub or a local folder, the source is a single entry with no
+            <code>components:</code> list: the components a configuration uses, and the
+            ones they need, are loaded automatically.
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col card">
+            <div class="toolbar">
+                <h2>Old configuration</h2>
+                <input type="file" id="file" accept=".yaml,.yml,.txt" style="display:none">
+                <button class="secondary" id="open">Open file…</button>
+                <button id="convert">Convert ▸</button>
+            </div>
+            <textarea id="input" spellcheck="false" placeholder="Paste your old YAML here"></textarea>
+        </div>
+        <div class="col card">
+            <div class="toolbar">
+                <h2>New configuration</h2>
+                <button class="secondary" id="copy">Copy</button>
+                <button class="secondary" id="download">Download</button>
+            </div>
+            <textarea id="output" spellcheck="false" readonly></textarea>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2 style="margin-top:0;font-size:1.1em">What changed</h2>
+        <ul class="report" id="report"><li class="muted" style="list-style:none">Nothing converted yet.</li></ul>
+    </div>
+
+<script>
+'use strict';
+
+// ---------------------------------------------------------------- constants
+
+const MIN_VERSION = '2026.12.0';
+const GITHUB_SOURCE = 'github://nliaudat/esphome_ai_component';
+const GITHUB_NEXT_SOURCE = 'github://nliaudat/esphome_ai_component@next';
+
+// meter_reader_tflite option that moved to the model's tflite_micro_runtime entry.
+const MOVED_TO_RUNTIME = ['tensor_arena_size'];
+
+// meter_reader_tflite options removed: the values are read from the model.
+const READ_FROM_MODEL = ['input_type', 'input_channels', 'input_width', 'input_height',
+    'output_processing', 'scale_factor', 'invert'];
+
+// tflite_micro_helper options that only applied to micro_wake_word models.
+const AUDIO_OPTIONS = ['probability_cutoff', 'sliding_window_size', 'features_step_size', 'feature_count'];
+
+// esp32_camera_utils options that can be dropped once meter_reader_tflite configures it.
+const UTILS_DROPPABLE = ['id', 'camera_id', 'debug', 'debug_memory', 'enable_drawing',
+    'enable_scaler', 'enable_cropper', 'enable_rotation'];
+
+const RENAMED_INCLUDES = [
+    ['components/analog_reader/analog_reader_controls.yaml',
+     'components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml'],
+];
+
+// ---------------------------------------------------------------- line helpers
+
+const isContent = l => l.trim() !== '' && !l.trim().startsWith('#');
+const indentOf = l => l.match(/^ */)[0].length;
+const spaces = n => ' '.repeat(Math.max(0, n));
+
+function stripComment(v) {
+    v = v.trim();
+    if (v.startsWith('"') || v.startsWith("'")) {
+        const end = v.indexOf(v[0], 1);
+        return end > 0 ? v.slice(0, end + 1) : v;
+    }
+    const m = v.search(/\s#/);
+    return (m >= 0 ? v.slice(0, m) : v).trim();
+}
+
+const unquote = v => v.replace(/^(['"])(.*)\1$/, '$2');
+
+// A `key: value` line, possibly starting a list item (`- key: value`).
+function keyInfo(line) {
+    const m = line.match(/^( *)(- +)?([A-Za-z_][\w]*)\s*:(?:\s+(.*))?$/);
+    if (!m) return null;
+    return {
+        col: m[1].length + (m[2] ? m[2].length : 0),
+        dash: !!m[2],
+        dashCol: m[1].length,
+        key: m[3],
+        value: stripComment(m[4] || ''),
+    };
+}
+
+// Index of `key:` at column `col` in `lines`, or -1.
+function findKey(lines, col, key) {
+    for (let i = 0; i < lines.length; i++) {
+        if (!isContent(lines[i])) continue;
+        const k = keyInfo(lines[i]);
+        if (k && k.col === col && k.key === key) return i;
+    }
+    return -1;
+}
+
+// End (exclusive) of the value of the key at line i, column col. Comment lines
+// after the last child stay outside, with what follows.
+function rangeEnd(lines, i, col) {
+    let last = i;
+    for (let j = i + 1; j < lines.length; j++) {
+        const l = lines[j];
+        if (!isContent(l)) continue;
+        const ind = indentOf(l);
+        const dash = /^ *- /.test(l);
+        if (ind < col || (ind === col && !dash)) break;
+        last = j;
+    }
+    return last + 1;
+}
+
+// Remove the key at line i (column col) with its value; returns the removed
+// lines re-based to column 0, without a list dash.
+function removeKey(lines, i, col) {
+    const end = rangeEnd(lines, i, col);
+    const removed = lines.slice(i, end).map((l, n) => {
+        if (n === 0) return l.slice(col);
+        return isContent(l) || l.trim().startsWith('#') ? l.slice(Math.min(col, indentOf(l))) : l;
+    });
+    const wasDash = keyInfo(lines[i]).dash;
+    const dashCol = keyInfo(lines[i]).dashCol;
+    lines.splice(i, end - i);
+    if (wasDash) {
+        // The next sibling now opens the list item.
+        for (let j = i; j < lines.length; j++) {
+            if (!isContent(lines[j])) continue;
+            const k = keyInfo(lines[j]);
+            if (k && k.col === col && !k.dash) {
+                lines[j] = spaces(dashCol) + '- ' + lines[j].slice(col);
+            }
+            break;
+        }
+    }
+    return removed;
+}
+
+function setValue(lines, i, value) {
+    const k = keyInfo(lines[i]);
+    const prefix = lines[i].slice(0, k.col) + k.key + ': ';
+    const rest = lines[i].slice(k.col).match(/:\s+(.*)$/);
+    let comment = '';
+    if (rest) {
+        const raw = rest[1];
+        const val = stripComment(raw);
+        comment = raw.slice(raw.indexOf(val) + val.length);
+    }
+    lines[i] = prefix + value + comment;
+}
+
+const reindent = (rel, col) => rel.map(l => (l.trim() === '' ? l : spaces(col) + l));
+
+// Index after the last content line, where new keys are appended.
+function appendIndex(lines) {
+    for (let i = lines.length - 1; i >= 0; i--) if (isContent(lines[i])) return i + 1;
+    return lines.length;
+}
+
+// ---------------------------------------------------------------- document model
+
+// Top-level segments: {key, lines}. Column-0 comments and blank lines between
+// blocks form their own segments (key null), so they survive when a block moves.
+function splitTop(text) {
+    const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+    const segs = [];
+    let cur = { key: null, lines: [] };
+    for (const l of lines) {
+        const m = l.match(/^([A-Za-z_][\w]*)\s*:/);
+        if (m) {
+            segs.push(cur);
+            cur = { key: m[1], lines: [l] };
+        } else {
+            cur.lines.push(l);
+        }
+    }
+    segs.push(cur);
+    const out = [];
+    for (const s of segs) {
+        if (s.key === null) { if (s.lines.length) out.push(s); continue; }
+        let n = s.lines.length;
+        while (n > 1 && (s.lines[n - 1].trim() === '' || /^#/.test(s.lines[n - 1]))) n--;
+        out.push({ key: s.key, lines: s.lines.slice(0, n) });
+        if (n < s.lines.length) out.push({ key: null, lines: s.lines.slice(n) });
+    }
+    return out;
+}
+
+// A block's items: a list block gives one item per `- `, a mapping one item.
+// Each item is {lines, col}; joinBlock() writes them back.
+function parseBlock(seg) {
+    const body = seg.lines.slice(1);
+    const first = body.findIndex(isContent);
+    if (first < 0) return { seg, pre: body, items: [], list: false };
+    if (/^ *- /.test(body[first])) {
+        const dashCol = indentOf(body[first]);
+        const items = [];
+        let pre = body.slice(0, first);
+        let cur = null;
+        for (let i = first; i < body.length; i++) {
+            const l = body[i];
+            if (isContent(l) && indentOf(l) === dashCol && /^ *- /.test(l)) {
+                cur = { lines: [], col: keyInfo(l) ? keyInfo(l).col : dashCol + 2 };
+                items.push(cur);
+            }
+            cur.lines.push(l);
+        }
+        return { seg, pre, items, list: true, dashCol };
+    }
+    return { seg, pre: [], items: [{ lines: body, col: indentOf(body[first]) }], list: false };
+}
+
+function joinBlock(b) {
+    b.seg.lines = [b.seg.lines[0], ...b.pre, ...b.items.flatMap(it => it.lines)];
+}
+
+// A mapping block written as a one-item list, so that items can be added.
+function toList(b) {
+    if (b.list || !b.items.length) { b.list = true; b.dashCol = b.dashCol ?? 2; return; }
+    const it = b.items[0];
+    const dashCol = it.col;
+    const first = it.lines.findIndex(isContent);
+    it.lines = it.lines.map(l => (l.trim() === '' ? l : '  ' + l));
+    it.lines[first] = spaces(dashCol) + '- ' + it.lines[first].slice(dashCol + 2);
+    it.col = dashCol + 2;
+    b.list = true;
+    b.dashCol = dashCol;
+}
+
+const getVal = (it, key) => {
+    const i = findKey(it.lines, it.col, key);
+    return i < 0 ? null : keyInfo(it.lines[i]).value;
+};
+
+// ---------------------------------------------------------------- migration
+
+function migrate(text, opts) {
+    const changes = [];
+    const warnings = [];
+    let segs = splitTop(text);
+    const segsOf = key => segs.filter(s => s.key === key);
+    const insertBefore = (target, seg) => segs.splice(segs.indexOf(target), 0, seg);
+    const remove = seg => { segs = segs.filter(s => s !== seg); };
+
+    // --- 1. Minimum ESPHome version
+    for (const seg of segsOf('esphome')) {
+        const b = parseBlock(seg);
+        for (const it of b.items) {
+            const i = findKey(it.lines, it.col, 'min_version');
+            if (i >= 0) {
+                const v = unquote(keyInfo(it.lines[i]).value);
+                if (versionLess(v, MIN_VERSION)) {
+                    setValue(it.lines, i, MIN_VERSION);
+                    changes.push(`<code>esphome: min_version</code> raised from ${esc(v)} to ${MIN_VERSION}.`);
+                }
+            } else {
+                it.lines.splice(appendIndex(it.lines), 0, spaces(it.col) + `min_version: ${MIN_VERSION}`);
+                changes.push(`Added <code>esphome: min_version: ${MIN_VERSION}</code>.`);
+            }
+        }
+        joinBlock(b);
+    }
+    if (!segsOf('esphome').length) {
+        warnings.push(`The new configuration needs ESPHome ${MIN_VERSION} or later. Check the version of the ESPHome that builds this configuration.`);
+    }
+
+    // --- 2. external_components
+    if (opts.source !== 'keep') {
+        const newLines = opts.source.startsWith('github')
+            ? ['external_components:', `  - source: ${opts.source === 'github-next' ? GITHUB_NEXT_SOURCE : GITHUB_SOURCE}`]
+            : ['external_components:', '  - source:', '      type: local', `      path: ${opts.localPath || 'components'}`];
+        const ext = segsOf('external_components');
+        if (ext.length) {
+            ext[0].lines = newLines;
+            ext.slice(1).forEach(remove);
+            changes.push('<code>external_components</code> reduced to a single source with no <code>components:</code> list; the components that are used are loaded automatically.');
+        } else if (!/tflite_(external|internal)_components\.yaml/.test(text)) {
+            const firstKeyed = segs.find(s => s.key);
+            insertBefore(firstKeyed, { key: 'external_components', lines: newLines });
+            segs.splice(segs.indexOf(firstKeyed), 0, { key: null, lines: [''] });
+            changes.push('Added an <code>external_components</code> source.');
+        }
+        if (ext.length && /^\s*-\s*!include\s+\S*tflite_(external|internal)_components\.yaml/m.test(text)) {
+            for (const seg of segsOf('packages')) {
+                seg.lines = seg.lines.map(l => (/^\s*-\s*!include\s+\S*tflite_(external|internal)_components\.yaml/.test(l)
+                    ? l.replace(/^(\s*)/, '$1# ') + '  # source already set in external_components'
+                    : l));
+            }
+            changes.push('Commented out the <code>tflite_*_components.yaml</code> package: the source is already set in <code>external_components</code>.');
+        }
+    }
+    if (/tflite_(external|internal)_components\.yaml/.test(text)) {
+        warnings.push('This configuration includes <code>tflite_external_components.yaml</code> or <code>tflite_internal_components.yaml</code>. Use their new versions: they hold a single source.');
+    }
+
+    // --- 3. tflite_micro_helper → tflite_micro_runtime
+    const runtimeById = new Map();
+    let runtimeBlock = null;      // parsed tflite_micro_runtime block that receives new entries
+    const runtimeBlocks = [];     // every parsed runtime block, written back at the end
+    for (const seg of segsOf('tflite_micro_helper')) {
+        seg.key = 'tflite_micro_runtime';
+        seg.lines[0] = seg.lines[0].replace(/^tflite_micro_helper/, 'tflite_micro_runtime');
+        changes.push('<code>tflite_micro_helper</code> renamed to <code>tflite_micro_runtime</code>.');
+        const b = parseBlock(seg);
+        runtimeBlocks.push(b);
+        runtimeBlock = runtimeBlock || b;
+        for (const it of b.items) {
+            const id = getVal(it, 'id');
+            if (id) runtimeById.set(id, it);
+            let i = findKey(it.lines, it.col, 'model_type');
+            if (i >= 0) {
+                const type = keyInfo(it.lines[i]).value;
+                removeKey(it.lines, i, it.col);
+                changes.push(`Removed <code>model_type: ${esc(type)}</code> from <code>${esc(id || 'the model')}</code>: the component that uses the model sets it.`);
+                if (type === 'audio') {
+                    warnings.push(`<code>${esc(id || 'An audio model')}</code> is a wake word model. <code>micro_wake_word</code> is now the ESPHome component: declare the model in its <code>models:</code> list and delete this <code>tflite_micro_runtime</code> entry.`);
+                }
+            }
+            for (const opt of AUDIO_OPTIONS) {
+                if (findKey(it.lines, it.col, opt) >= 0) {
+                    warnings.push(`<code>${opt}</code> on <code>${esc(id || 'a model')}</code> is a wake word option: set it in <code>micro_wake_word: models:</code>.`);
+                }
+            }
+            convertSdcard(it, id, changes, warnings);
+        }
+        joinBlock(b);
+    }
+
+    // --- 4. meter_reader_tflite: model options move to the runtime entry
+    const meterSegs = segsOf('meter_reader_tflite');
+    const meterItems = [];
+    for (const seg of meterSegs) {
+        const b = parseBlock(seg);
+        for (const it of b.items) {
+            meterItems.push({ it, block: b });
+            const meterId = getVal(it, 'id');
+            const fromModel = [];
+            for (const opt of READ_FROM_MODEL) {
+                const i = findKey(it.lines, it.col, opt);
+                if (i >= 0) fromModel.push(removeKey(it.lines, i, it.col)[0].trim());
+            }
+            if (fromModel.length) {
+                changes.push(`Removed <code>${fromModel.map(l => esc(l.replace(/\s+#.*$/, ''))).join('</code>, <code>')}</code> from <code>meter_reader_tflite</code>: the input type and size are now read from the model. Check that the model matches these values.`);
+            }
+            const moved = [];
+            for (const opt of MOVED_TO_RUNTIME) {
+                const i = findKey(it.lines, it.col, opt);
+                if (i >= 0) moved.push({ opt, rel: removeKey(it.lines, i, it.col) });
+            }
+            const mi = findKey(it.lines, it.col, 'model');
+            const model = mi >= 0 ? keyInfo(it.lines[mi]).value : null;
+            let target = model ? runtimeById.get(model) : null;
+            let targetName = model;
+            const isFile = model && /\.tflite['"]?$|\//.test(model);
+
+            if (!target && isFile) {
+                // Direct file: declare it as a runtime entry and reference it.
+                const newId = (meterId ? meterId.replace(/['"]/g, '') : 'meter_reader') + '_model';
+                if (!runtimeBlock) {
+                    const rseg = { key: 'tflite_micro_runtime', lines: ['tflite_micro_runtime:'] };
+                    insertBefore(seg, rseg);
+                    segs.splice(segs.indexOf(seg), 0, { key: null, lines: [''] });
+                    runtimeBlock = parseBlock(rseg);
+                    runtimeBlocks.push(runtimeBlock);
+                }
+                const rb = runtimeBlock;
+                toList(rb);
+                const dc = rb.dashCol;
+                target = { lines: [spaces(dc) + `- id: ${newId}`, spaces(dc + 2) + `model: ${model}`], col: dc + 2 };
+                rb.items.push(target);
+                joinBlock(rb);
+                runtimeById.set(newId, target);
+                setValue(it.lines, mi, newId);
+                targetName = newId;
+                changes.push(`The model file of <code>meter_reader_tflite</code> is now declared in <code>tflite_micro_runtime</code> as <code>${esc(newId)}</code> and referenced by ID.`);
+            }
+
+            if (moved.length && target) {
+                const add = [];
+                for (const m of moved) {
+                    if (findKey(target.lines, target.col, m.opt) >= 0) {
+                        warnings.push(`<code>${m.opt}</code> is set both on <code>meter_reader_tflite</code> and on its model entry; the model entry's value was kept.`);
+                    } else {
+                        add.push(...reindent(m.rel, target.col));
+                    }
+                }
+                target.lines.splice(appendIndex(target.lines), 0, ...add);
+                changes.push(`Moved <code>${moved.map(m => m.opt).join('</code>, <code>')}</code> from <code>meter_reader_tflite</code> to the model entry <code>${esc(targetName)}</code>.`);
+            } else if (moved.length) {
+                warnings.push(`Move <code>${moved.map(m => m.opt).join('</code>, <code>')}</code> to the <code>tflite_micro_runtime</code> entry <code>${esc(model || '?')}</code> (it is not in this file). They were removed from <code>meter_reader_tflite</code>:<br><code>${moved.flatMap(m => m.rel).map(esc).join('<br>')}</code>`);
+            }
+            if (model && !target && !isFile) {
+                warnings.push(`<code>model: ${esc(model)}</code> must name a <code>tflite_micro_runtime</code> entry; none with that ID is in this file.`);
+            }
+        }
+        joinBlock(b);
+    }
+    runtimeBlocks.forEach(joinBlock);
+
+    // --- 5. esp32_camera_utils: rotation to the meter, window to esp32_camera
+    for (const seg of segsOf('esp32_camera_utils')) {
+        const b = parseBlock(seg);
+        const it = b.items[0];
+        if (!it) continue;
+        const utilsId = getVal(it, 'id');
+
+        const ri = findKey(it.lines, it.col, 'rotation');
+        const rotation = ri >= 0 ? parseFloat(unquote(keyInfo(it.lines[ri]).value)) : 0;
+        if (meterItems.length && ri >= 0) {
+            removeKey(it.lines, ri, it.col);
+            if (rotation) {
+                const meter = meterItems[0].it;
+                if (findKey(meter.lines, meter.col, 'rotation') >= 0) {
+                    warnings.push('<code>rotation</code> is set on both <code>esp32_camera_utils</code> and <code>meter_reader_tflite</code>; kept the meter\'s.');
+                } else {
+                    const after = ['camera_id', 'model', 'id'].map(k => findKey(meter.lines, meter.col, k)).find(i => i >= 0);
+                    const at = after !== undefined ? rangeEnd(meter.lines, after, meter.col) : appendIndex(meter.lines);
+                    meter.lines.splice(at, 0, spaces(meter.col) + `rotation: ${fmt(rotation)}`);
+                    joinBlock(meterItems[0].block);
+                    changes.push(`<code>rotation: ${fmt(rotation)}</code> moved from <code>esp32_camera_utils</code> to <code>meter_reader_tflite</code>.`);
+                }
+            }
+        }
+
+        const wi = findKey(it.lines, it.col, 'camera_window');
+        if (wi >= 0) {
+            const rel = removeKey(it.lines, wi, it.col);
+            const children = rel.slice(1);
+            const cams = segsOf('esp32_camera');
+            if (cams.length) {
+                const cb = parseBlock(cams[0]);
+                const cit = cb.items[0];
+                if (findKey(cit.lines, cit.col, 'window') >= 0) {
+                    warnings.push('<code>esp32_camera</code> already has a <code>window:</code>; the old <code>camera_window</code> was dropped.');
+                } else {
+                    cit.lines.splice(appendIndex(cit.lines), 0, spaces(cit.col) + 'window:', ...reindent(children, cit.col));
+                    joinBlock(cb);
+                }
+            } else {
+                const camSeg = {
+                    key: 'esp32_camera',
+                    lines: ['esp32_camera:',
+                        '  # The camera is defined in the board package; this adds its sensor window.',
+                        '  window:', ...reindent(children, 2)],
+                };
+                insertBefore(seg, camSeg);
+                segs.splice(segs.indexOf(seg), 0, { key: null, lines: [''] });
+            }
+            changes.push('<code>esp32_camera_utils: camera_window</code> moved to <code>esp32_camera: window:</code> (same coordinates). It merges with the camera of the board package.');
+        }
+
+        joinBlock(b);
+        if (!meterItems.length) {
+            if (ri >= 0 || wi >= 0) changes.push('<code>esp32_camera_utils</code> kept: no <code>meter_reader_tflite</code> configures it.');
+            continue;
+        }
+        // Remove the block when only options with no effect left are there.
+        const left = [];
+        for (const l of it.lines) {
+            const k = isContent(l) && keyInfo(l);
+            if (k && k.col === it.col) left.push(k.key);
+        }
+        const blocking = left.filter(k => !UTILS_DROPPABLE.includes(k));
+        const referenced = utilsId && countRefs(segs, seg, utilsId) > 0;
+        if (!blocking.length && !referenced) {
+            const dropped = left.filter(k => !['id', 'camera_id'].includes(k));
+            remove(seg);
+            changes.push('Removed the <code>esp32_camera_utils:</code> block: <code>meter_reader_tflite</code> loads and configures it.'
+                + (dropped.length ? ` Dropped <code>${dropped.join('</code>, <code>')}</code>; for camera logs use <code>debug_camera</code> and <code>debug_memory</code> on <code>meter_reader_tflite</code>.` : ''));
+        } else {
+            changes.push('Kept the <code>esp32_camera_utils:</code> block'
+                + (blocking.length ? ` for <code>${blocking.join('</code>, <code>')}</code>` : '')
+                + (referenced ? ` because <code>${esc(utilsId)}</code> is referenced elsewhere` : '') + '.');
+        }
+    }
+
+    // --- 6. Legacy readers
+    let analogIdRename = null;
+    for (const seg of segsOf('analog_reader')) {
+        // The renamed controls package expects the ID ${id_prefix}_analog_gauge_reader.
+        const b = parseBlock(seg);
+        const aid = b.items[0] ? getVal(b.items[0], 'id') : null;
+        if (aid === '${id_prefix}_analog_reader') analogIdRename = aid;
+        seg.key = 'analog_gauge_reader_legacy';
+        seg.lines[0] = seg.lines[0].replace(/^analog_reader/, 'analog_gauge_reader_legacy');
+        changes.push('<code>analog_reader</code> renamed to <code>analog_gauge_reader_legacy</code> (same options). The new <code>analog_gauge_reader</code> is a different component.');
+    }
+    for (const seg of segsOf('ssocr_reader')) {
+        if (/^\s+decoder_id\s*:/m.test(seg.lines.join('\n'))) continue;  // already the new component
+        seg.key = 'ssocr_reader_legacy';
+        seg.lines[0] = seg.lines[0].replace(/^ssocr_reader/, 'ssocr_reader_legacy');
+        changes.push('<code>ssocr_reader</code> renamed to <code>ssocr_reader_legacy</code> (same options). The new <code>ssocr_reader</code> is a different component.');
+    }
+
+    // --- 7. Include packages that need a component this file no longer has
+    if (!meterItems.length) {
+        for (const seg of segsOf('packages')) {
+            seg.lines = seg.lines.map(l => {
+                if (!/^\s*-\s*!include\s+\S*esp32_camera_utils_controls\.yaml/.test(l)) return l;
+                changes.push('Commented out <code>esp32_camera_utils_controls.yaml</code>: its services now go through a <code>meter_reader_tflite</code>, which this file has not. <code>esp32_camera.set_window</code> changes the window without it.');
+                return l.replace(/^(\s*)/, '$1# ');
+            });
+        }
+    }
+
+    // --- 8. micro_wake_word
+    for (const seg of segsOf('micro_wake_word')) {
+        if (/^\s+(- +)?tflite_model\s*:/m.test(seg.lines.join('\n'))) {
+            warnings.push('<code>micro_wake_word</code> is now the ESPHome component: replace <code>tflite_model:</code> with its <code>models:</code> list (<code>- model: &lt;file or URL&gt;</code>). See the ESPHome documentation of micro_wake_word.');
+        }
+    }
+
+    let out = segs.flatMap(s => s.lines).join('\n');
+
+    // --- 9. Renamed include files
+    if (analogIdRename && out.includes('analog_reader_controls.yaml')) {
+        const to = '${id_prefix}_analog_gauge_reader';
+        out = out.replace(/\$\{id_prefix\}_analog_reader(?![\w])/g, to);
+        changes.push(`ID <code>${analogIdRename}</code> renamed to <code>${to}</code>, the ID the controls package of <code>analog_gauge_reader_legacy</code> uses.`);
+    }
+    for (const [from, to] of RENAMED_INCLUDES) {
+        if (out.includes(from)) {
+            out = out.split(from).join(to);
+            changes.push(`Include <code>${from}</code> renamed to <code>${to}</code>.`);
+        }
+    }
+    if (/\btflite_micro_helper\b/.test(out.split('\n').filter(isContent).join('\n'))) {
+        warnings.push('<code>tflite_micro_helper</code> is still mentioned (a lambda or another component). It was removed: use <code>tflite_micro_runtime</code>.');
+    }
+    return { text: out, changes, warnings };
+}
+
+// `type: sdcard` (path relative to the card) → `type: filesystem` (absolute
+// device path, plus the build-time `file:`).
+function convertSdcard(it, id, changes, warnings) {
+    const mi = findKey(it.lines, it.col, 'model');
+    if (mi < 0 || keyInfo(it.lines[mi]).value) return;
+    const end = rangeEnd(it.lines, mi, it.col);
+    const sub = it.lines.slice(mi + 1, end);
+    const first = sub.find(isContent);
+    if (!first) return;
+    const col = indentOf(first);
+    const ti = findKey(sub, col, 'type');
+    if (ti < 0 || unquote(keyInfo(sub[ti]).value) !== 'sdcard') return;
+    setValue(sub, ti, 'filesystem');
+    const pi = findKey(sub, col, 'path');
+    const path = pi >= 0 ? unquote(keyInfo(sub[pi]).value) : '';
+    if (pi >= 0) setValue(sub, pi, '/sdcard' + (path.startsWith('/') ? path : '/' + path));
+    const ci = findKey(sub, col, 'sd_mmc_card_id');
+    if (ci >= 0) removeKey(sub, ci, col);
+    if (findKey(sub, col, 'file') < 0 && path) sub.splice(appendIndex(sub), 0, spaces(col) + `file: ${path.replace(/^\//, '')}`);
+    it.lines.splice(mi + 1, end - mi - 1, ...sub);
+    changes.push(`Model source of <code>${esc(id || 'a model')}</code>: <code>type: sdcard</code> became <code>type: filesystem</code> with the absolute path on the device (<code>/sdcard${esc(path.startsWith('/') ? path : '/' + path)}</code>).`);
+    warnings.push('Keep the <code>sd_mmc_card:</code> block: it still mounts the card at <code>/sdcard</code>.');
+}
+
+// References to an ID outside its own block (lambdas, other components).
+function countRefs(segs, own, id) {
+    const re = new RegExp('(^|[^\\w$])' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w])');
+    let n = 0;
+    for (const s of segs) {
+        if (s === own) continue;
+        for (const l of s.lines) if (isContent(l) && re.test(l)) n++;
+    }
+    return n;
+}
+
+function versionLess(a, b) {
+    const pa = a.split(/[.\-a-z]+/i).map(Number), pb = b.split('.').map(Number);
+    for (let i = 0; i < 3; i++) {
+        if ((pa[i] || 0) !== pb[i]) return (pa[i] || 0) < pb[i];
+    }
+    return false;
+}
+
+const fmt = n => (Number.isInteger(n) ? String(n) : String(+n.toFixed(3)));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------------------------------------------------------------- UI
+
+const $ = id => document.getElementById(id);
+let fileName = 'config.yaml';
+
+function run() {
+    const res = migrate($('input').value, { source: $('source').value, localPath: $('localPath').value.trim() });
+    $('output').value = res.text;
+    const items = [
+        ...res.warnings.map(w => `<li class="warn">${w}</li>`),
+        ...res.changes.map(c => `<li class="change">${c}</li>`),
+    ];
+    $('report').innerHTML = items.length ? items.join('')
+        : '<li class="muted" style="list-style:none">No change needed.</li>';
+}
+
+$('convert').onclick = run;
+$('source').onchange = () => { $('localPathLabel').style.display = $('source').value === 'local' ? '' : 'none'; };
+$('open').onclick = () => $('file').click();
+$('file').onchange = e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    fileName = f.name;
+    f.text().then(t => { $('input').value = t; run(); });
+};
+$('copy').onclick = () => navigator.clipboard.writeText($('output').value);
+$('download').onclick = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([$('output').value], { type: 'text/yaml' }));
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(a.href);
+};
+</script>
+</body>
+</html>

@@ -92,8 +92,7 @@ The SD MMC driver needs the `fatfs` and `spiffs` IDF components and directory su
 > `meter_reader_tflite` is a **consumer-driven** runtime user: it fills the input
 > tensor itself. Model parameters it needs in code (`input_order`, `normalize`)
 > are options on `meter_reader_tflite`; the rest (`tensor_arena_size`, `debug`)
-> belong to the runtime entry. Image rotation is configured on
-> `esp32_camera_utils` (see below).
+> belong to the runtime entry. Image rotation is the `rotation` option (see below).
 >
 > The alternative is a **kind entry**: `tflite_image:` (or detection,
 > segmentation, pose, tabular, text, audio) is the YAML key, auto-loads
@@ -247,7 +246,7 @@ The frame size comes from `esp32_camera.resolution` and the camera window.
 | `debug_timing` | bool | `false` | Timing breakdowns |
 | `debug_memory` | bool | `false` | Memory logging + diagnostic sensors |
 
-> **Removed options:** `tensor_arena_size`, `input_type`, `input_channels`, `input_width`, `input_height`, `output_processing`, `scale_factor`, `invert` and `rotation` no longer exist on `meter_reader_tflite`. Those belong to the runtime kind pipeline (`tflite_image:`) or `esp32_camera_utils`; `input_order` and `normalize` are accepted here because this component does its own preprocessing.
+> **Removed options:** `tensor_arena_size` moved to the `tflite_micro_runtime` entry. `input_type`, `input_channels`, `input_width`, `input_height`, `output_processing`, `scale_factor` and `invert` no longer exist on `meter_reader_tflite`: they are read from the model. `input_order` and `normalize` are accepted here because this component does its own preprocessing. To convert an old configuration, see [docs/migration.rst](../../docs/migration.rst) and [tools/migrate_config.html](../../tools/migrate_config.html).
 
 
 ## 📡 Sensor Configuration
