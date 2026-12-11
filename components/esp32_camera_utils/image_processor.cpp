@@ -305,6 +305,32 @@ ImageProcessor::JpegBufferPtr ImageProcessor::decode_jpeg(const uint8_t *data, s
   return out_buf;
 }
 
+ImageProcessor::JpegBufferPtr ImageProcessor::decode_frame_(const uint8_t *data, size_t len, int *width, int *height,
+                                                            jpeg_rotate_t rotate) {
+#ifdef USE_ESP32_CAMERA_UTILS_DECODER
+  // The external decoder has a fixed configuration, so a frame that needs the
+  // decode-time rotation still goes through decode_jpeg().
+  if (this->config_.decoder != nullptr && rotate == JPEG_ROTATE_0D) {
+    camera::CameraImageSpec spec{};
+    camera::DecoderError error = this->config_.decoder->decode(data, len, &spec);
+    if (error != camera::DECODER_ERROR_SUCCESS) {
+      ESP_LOGE(TAG, "camera_decoder failed: %s", camera::to_string(error));
+      return nullptr;
+    }
+    camera::Buffer *output = this->config_.decoder->get_output_buffer();
+    if (output == nullptr || spec.format != camera::PIXEL_FORMAT_RGB888) {
+      ESP_LOGE(TAG, "camera_decoder returned no RGB888 frame");
+      return nullptr;
+    }
+    *width = spec.width;
+    *height = spec.height;
+    // Borrowed until the next decode; processing_mutex_ is held for that long.
+    return JpegBufferPtr(output->get_data_buffer(), JpegBufferDeleter{false});
+  }
+#endif
+  return decode_jpeg(data, len, width, height, JPEG_PIXEL_FORMAT_RGB888, rotate);
+}
+
 #ifdef USE_CAMERA_ROTATOR
 std::shared_ptr<camera::CameraImage> ImageProcessor::generate_rotated_preview(
     std::shared_ptr<camera::CameraImage> source, float rotation, int width, int height) {
@@ -677,7 +703,7 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
 
     // 2. Decode (with optional rotation)
     int dec_w = 0, dec_h = 0;
-    master_decoded_buffer = decode_jpeg(jpeg_data, jpeg_size, &dec_w, &dec_h, decode_format, hw_rotation);
+    master_decoded_buffer = this->decode_frame_(jpeg_data, jpeg_size, &dec_w, &dec_h, hw_rotation);
 
     if (!master_decoded_buffer) {
       ESP_LOGE(TAG, "CRITICAL: Image Decoding Failed (Master Buffer). Check heap/format.");
@@ -736,7 +762,8 @@ std::vector<ImageProcessor::ProcessResult> ImageProcessor::split_image_in_zone(s
 
         if (rot_success) {
           // Replace master buffer with rotated version
-          master_decoded_buffer.reset(raw_rot);
+          // Assign, not reset(): the new buffer is owned even when the old one was borrowed.
+          master_decoded_buffer = JpegBufferPtr(raw_rot);
           master_width = rot_w;
           master_height = rot_h;
         } else {
@@ -1058,7 +1085,7 @@ bool ImageProcessor::process_jpeg_zone_to_buffer(std::shared_ptr<camera::CameraI
   bool software_rotation_needed = false;
   jpeg_rotate_t hw_rotation = normalize_rotation(this->config_.rotation, software_rotation_needed);
 
-  JpegBufferPtr full_image_buf = decode_jpeg(jpeg_data, jpeg_size, &dec_w, &dec_h, decode_format, hw_rotation);
+  JpegBufferPtr full_image_buf = this->decode_frame_(jpeg_data, jpeg_size, &dec_w, &dec_h, hw_rotation);
 
   if (!full_image_buf) {
     this->stats_.jpeg_decoding_errors++;
@@ -1920,7 +1947,25 @@ void ImageProcessor::arrange_channels(uint8_t *output, uint8_t r, uint8_t g, uin
 bool ImageProcessor::apply_software_rotation(const uint8_t *input, uint8_t *output, int width, int height,
                                              int bytes_per_pixel, float rotation_deg, int &out_w, int &out_h) {
 #ifdef USE_CAMERA_ROTATOR
-  // Delegate to modular Rotator
+  // Delegate to modular Rotator. perform_rotation() takes the output dimensions as
+  // inputs (it only uses them for indexing), so derive them here and publish them
+  // through the out parameters. This mirrors the non-rotator fallback below.
+  float rot = std::fmod(rotation_deg, 360.0f);
+  if (rot < 0.0f)
+    rot += 360.0f;
+  if (std::abs(rot - 90.0f) < 0.1f || std::abs(rot - 270.0f) < 0.1f) {
+    out_w = height;
+    out_h = width;
+  } else if (std::abs(rot - 180.0f) < 0.1f || rot < 0.1f || rot > 359.9f) {
+    out_w = width;
+    out_h = height;
+  } else {
+    const float rads = rot * static_cast<float>(M_PI) / 180.0f;
+    const float abs_c = std::abs(std::cos(rads));
+    const float abs_s = std::abs(std::sin(rads));
+    out_w = static_cast<int>(width * abs_c + height * abs_s);
+    out_h = static_cast<int>(width * abs_s + height * abs_c);
+  }
   return Rotator::perform_rotation(input, output, width, height, bytes_per_pixel, rotation_deg, out_w, out_h);
 #else
   // Sanity check to prevent infinite loop
@@ -2064,14 +2109,15 @@ void ImageProcessor::debug_log_image_stats(const uint8_t *data, size_t size, con
 
   float mean = static_cast<float>(sum) / size;
 
-  ESP_LOGD(TAG, "DEBUG %s: size=%zu, min=%u, max=%u, mean=%.1f, zeros=%d/%zu (%.1f%%)", stage, size, min_val, max_val,
-           mean, zero_count, size, (zero_count * 100.0f) / size);
+  ESP_LOGD(TAG, "DEBUG %s: size=%zu, min=%u, max=%u, mean=%.1f, zeros=%d/%zu (%.1f%%)", stage, size,
+           static_cast<unsigned>(min_val), static_cast<unsigned>(max_val), mean, zero_count, size,
+           (zero_count * 100.0f) / size);
 
   ESP_LOGD(TAG, "DEBUG %s first 10 values:", stage);
   char buf[64];  // Sufficient for 10 * 4 chars ("255 ")
   size_t offset = 0;
   for (int i = 0; i < std::min(10, static_cast<int>(size)); i++) {
-    int w = snprintf(buf + offset, sizeof(buf) - offset, "%u ", data[i]);
+    int w = snprintf(buf + offset, sizeof(buf) - offset, "%u ", static_cast<unsigned>(data[i]));
     if (w < 0 || static_cast<size_t>(w) >= sizeof(buf) - offset)
       break;
     offset += w;
@@ -2140,7 +2186,7 @@ void ImageProcessor::debug_analyze_processed_zone(const uint8_t *data, int width
     for (int y = 0; y < height; y++) {
       for (int x = 0; x < width; x++) {
         int pos = (y * width + x) * channels;
-        ESP_LOGI(TAG, "  Pixel[%d,%d] ch0=%u", x, y, data[pos]);
+        ESP_LOGI(TAG, "  Pixel[%d,%d] ch0=%u", x, y, static_cast<unsigned>(data[pos]));
       }
     }
   }

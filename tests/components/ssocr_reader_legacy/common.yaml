@@ -1,0 +1,40 @@
+# ESPHome build test: ssocr_reader_legacy common config (Alpha)
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components: [ssocr_reader_legacy, esp32_camera_utils, flash_light_controller]
+
+esp32_camera:
+  id: test_camera
+  name: Test Camera
+  external_clock:
+    pin: GPIO0
+    frequency: 20MHz
+  i2c_pins:
+    sda: GPIO26
+    scl: GPIO27
+  data_pins: [GPIO5, GPIO18, GPIO19, GPIO21, GPIO36, GPIO39, GPIO34, GPIO35]
+  vsync_pin: GPIO25
+  href_pin: GPIO23
+  pixel_clock_pin: GPIO22
+  power_down_pin: GPIO32
+  resolution: 640x480
+  pixel_format: JPEG
+
+esp32_camera_utils:
+  id: test_camera_utils
+
+ssocr_reader_legacy:
+  id: test_ssocr
+  camera_id: test_camera
+  update_interval: 5s
+  digit_count: 8
+  threshold_level: 128
+  value:
+    name: Test SSOCR Value
+  confidence:
+    name: Test SSOCR Confidence

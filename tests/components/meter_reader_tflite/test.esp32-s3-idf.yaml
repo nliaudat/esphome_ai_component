@@ -1,4 +1,8 @@
 # ESPHome build test: meter_reader_tflite on ESP32-S3 (ESP-IDF)
+substitutions:
+  model_source: "https://raw.githubusercontent.com/nliaudat/esphome_ai_component/refs/heads/main/models/digit_recognizer_v3_quantized_integer_quant_uint8.tflite"
+  model_compressed: "false"
+
 esphome:
   name: test-meter-reader-s3
 

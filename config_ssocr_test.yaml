@@ -9,11 +9,7 @@
     # components: [legacy_meter_reader_tflite]
 
 external_components:
-  - source:
-      type: local
-      path: components
-    #components: [meter_reader_tflite, tflite_micro_helper, esp32_camera_utils, flash_light_controller] #, ssocr_reader]
-    components: [ssocr_reader, esp32_camera_utils, flash_light_controller, value_validator]
+  - source: {type: local, path: components}
 
 ############## General configuration
 
@@ -27,7 +23,7 @@ substitutions:
   # id_prefix: "esp_cam_2mb" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
 
   revision: "1.2"
-  esphome_min_version: "2025.12.0"
+  esphome_min_version: "2026.12.0"
 
   # Board Selection (s3_cam, aithinker)
   # board_variant: s3_cam
@@ -41,6 +37,8 @@ substitutions:
   camera_pixel_format: JPEG # (cropping implementation is faster with RGB888 format) | Displays: RGB565, RGB888 | Cameras: YUV422, YUV420, RAW | Efficiency: Grayscale, YUV420, JPEG
   # camera_pixel_format: GRAYSCALE
   camera_resolution: 640x480 #800x600 #640x480 #https://esphome.io/components/esp32_camera.html
+  camera_width: "640" # must match camera_resolution
+  camera_height: "480"
   # camera_jpeg_quality: 10 # From 10 (best) to 63 (worst). | Must be 0 if non JPEG
   camera_jpeg_quality: 10
   camera_max_framerate: 1fps
@@ -79,9 +77,6 @@ api:
   #             id(${id_prefix}_meter_reader).set_camera_window(offset_x, offset_y, width, height);
   #           }
 
-# tflite_micro_helper:
-#   debug: true
-
 # globals:
 #   - id: ${id_prefix}_crop_zones
 #     type: std::string
@@ -89,36 +84,6 @@ api:
 #     max_restore_data_length: 254
 #     # initial_value: "\"[]\""
 #     initial_value: '"[[0,19,40,91],[64,16,104,96],[129,16,169,96],[192,13,232,93],[254,11,294,91],[320,13,360,93],[380,10,420,90],[447,10,487,90]]"'
-
-esp32_camera_utils:
-  id: ${id_prefix}_camera_utils
-  camera_id: ${id_prefix}_espcam
-  # debug: true
-  ### zoom availale for OV2640, OV3660, OV5640, SC101IOT, SC030IOT from crop zones (explicit)
-  # camera_window:
-  #   offset_x: 952 # multiple of 4
-  #   offset_y: 360 # multiple of 4
-  #   width: 112 # multiple of 4 or 16 if rotation enabled #Enforcement: 4:3 Aspect Ratio (W/H = 160/120)
-  #   height: 512 # multiple of 4 or 16 if rotation enabled
-
-  # enable_rotation: true
-  # rotation: 270 # 0, 90, 180, 270 (special case built-in "accelerated" for 90, 180, 270 )
-
-  # enable_scaler: true
-  # scaler:
-  #   width: 640
-  #   height: 480
-
-  # enable_cropper: true
-  # cropper:
-  #   width: 320
-  #   height: 240
-  #   offset_x: 0
-  #   offset_y: 0
-
-  # enable_drawing: true
-
-  # debug_memory: true
 
 # optional : flash light at taking image
 flash_light_controller:
@@ -175,51 +140,33 @@ flash_light_controller:
 #   unload_button: ${id_prefix}_unload_btn
 #   reload_button: ${id_prefix}_reload_btn
 
-value_validator:
-  id: ${id_prefix}_validator
-  allow_negative_rates: false
-  max_absolute_diff: 300
-  # All available parameters (with defaults):
-  # max_rate_change: 0.15                # Max rate change as percentage (default: 15%)
-  # enable_smart_validation: true        # Enable adaptive validation (default: true)
-  # smart_validation_window: 5           # Window size for pattern analysis (default: 5)
-  # high_confidence_threshold: 0.90      # Threshold for high confidence (default: 90%)
-  # per_digit_confidence_threshold: 0.85 # Min confidence per digit (default: 85%)
-  # strict_confidence_check: false       # Require all digits meet threshold (default: false)
-  # max_history_size: 50kB               # Max history memory usage (default: 50kB)
+# Seven-segment display read by the upstream ssocr_reader (esphome/esphome#23000)
+camera_decoder:
+  id: ${id_prefix}_ssocr_decoder
+  output_type: GRAYSCALE # least RAM
+  width: ${camera_width} # reserve the output buffer at boot
+  height: ${camera_height}
 
-ssocr_reader: #seven segment reader (dev) / do not if using meter_reader_tflite
+ssocr_reader:
   id: ${id_prefix}_ssocr_main
-  update_interval: 60s
   camera_id: ${id_prefix}_espcam
-  validator: ${id_prefix}_validator
+  decoder_id: ${id_prefix}_ssocr_decoder
+  update_interval: 60s
   threshold_level: 128
-  digit_count: 8
+  digit_count: 7 # 1 to 7
   # Adjust crop to focus EXACTLY on the digits
   crop_x: 0
   crop_y: 0
   crop_w: 320
   crop_h: 240
-  value:
-    name: "SSOCR Value"
 
-# analog_reader: # DEV !
-#   id: analog_main
-#   camera_id: ${id_prefix}_espcam
-#   value_sensor:
-#     name: "Analog Total"
-#   dials:
-#     - id: dial_1
-#       scale: 1.0
-#       crop_x: 0
-#       crop_y: 0
-#       crop_w: 100
-#       crop_h: 100
-#       min_angle: 0
-#       max_angle: 360
-#       angle_offset: 0 # 0=North, 90=East
-#       min_value: 0
-#       max_value: 10
+# To light the display while the reader's frame is captured:
+# esp32_camera:
+#   capture_delay: 3s # maximum allowed by esp32_camera
+#   on_capture_start:
+#     - light.turn_on: ${id_prefix}_flash
+#   on_capture_end:
+#     - light.turn_off: ${id_prefix}_flash
 
 # web_server: # needed if generate_preview: true
   # port: 80
@@ -238,10 +185,8 @@ packages:
 
   # Component-specific controls (uncomment to disable individual controls)
   # - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
-  - !include components/value_validator/value_validator_controls.yaml
   - !include components/flash_light_controller/flash_light_controller_controls.yaml
-  - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
-  # - !include components/analog_reader/analog_reader_controls.yaml
+  # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml
   - !include camera_options.yaml
   - !include esp32_camera.yaml
   # - !include camera_webserver.yaml
@@ -261,6 +206,13 @@ debug:
   update_interval: 60s
 
 sensor:
+  - platform: ssocr_reader
+    ssocr_reader_id: ${id_prefix}_ssocr_main
+    value:
+      name: "SSOCR Value"
+    confidence:
+      name: "SSOCR Confidence"
+
   - platform: debug
     free:
       name: "Heap Free"

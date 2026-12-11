@@ -1,4 +1,10 @@
 #include "meter_reader_tflite.h"
+// Only present when the user wired `crop_zones_global` to a globals entry; that
+// entry is what loads the `globals` component (it is MULTI_CONF, so it cannot be
+// auto-loaded without forcing every user to declare one).
+#ifdef USE_METER_READER_CROP_ZONES_GLOBAL
+#include "esphome/components/globals/globals_component.h"
+#endif
 #include "esphome/core/application.h"
 
 #include <esp_heap_caps.h>
@@ -25,7 +31,7 @@ static const char *const TAG = "meter_reader_tflite";
 class ScopedTimer {
  public:
   ScopedTimer(const char *name) : name_(name), start_(millis()) {}
-  ~ScopedTimer() { ESP_LOGD(TAG, "%s took %u ms", this->name_, millis() - this->start_); }
+  ~ScopedTimer() { ESP_LOGD(TAG, "%s took %u ms", this->name_, static_cast<unsigned>(millis() - this->start_)); }
   uint32_t start_time() const { return this->start_; }
 
  private:
@@ -185,6 +191,19 @@ static void free_inference_result(InferenceResult *res) {
   delete res;
 }
 
+// Only called while no inference task exists, so no job or result is in use.
+static void allocate_inference_pools() {
+  INFERENCE_POOL_SIZE.store(calculate_optimal_pool_size());
+  ESP_LOGI(TAG, "Auto-configured inference pool size: %zu entries", INFERENCE_POOL_SIZE.load());
+
+  std::lock_guard<std::mutex> lock(pool_mutex);
+  // make_unique value-initializes, so every "used" flag starts false.
+  inference_job_pool = std::make_unique<InferenceJob[]>(INFERENCE_POOL_SIZE.load());
+  inference_result_pool = std::make_unique<InferenceResult[]>(INFERENCE_POOL_SIZE.load());
+  inference_job_used = std::make_unique<bool[]>(INFERENCE_POOL_SIZE.load());
+  inference_result_used = std::make_unique<bool[]>(INFERENCE_POOL_SIZE.load());
+}
+
 #endif
 
 // Named constants for better readability (compile-time only)
@@ -198,9 +217,6 @@ static constexpr uint32_t CALIBRATION_STEP_PRE_MS = 100;
 static constexpr uint32_t CALIBRATION_START_POST_MS = 500;
 static constexpr uint32_t CALIBRATION_END_POST_MS = 100;
 static constexpr uint32_t CALIBRATION_STEP_POST_MS = 100;
-
-// Maximum preview JPEG size for pre-allocated fallback buffer
-static constexpr uint32_t PREVIEW_FALLBACK_BUFFER_SIZE = 256 * 1024;  // 256 KB
 
 void MeterReaderTFLite::setup() {
   ESP_LOGI(TAG, "Setting up Meter Reader TFLite (Refactored)...");
@@ -216,7 +232,7 @@ void MeterReaderTFLite::setup() {
 
   // 2. Load Model
   // Load model first to ensure we can retrieve input specifications for camera configuration.
-  ESP_LOGI(TAG, "Model loading will begin in %u ms...", MODEL_LOAD_DELAY_MS);
+  ESP_LOGI(TAG, "Model loading will begin in %u ms...", static_cast<unsigned>(MODEL_LOAD_DELAY_MS));
   // Delayed to ensure WiFi logger captures these startup logs
   this->set_timeout(MODEL_LOAD_DELAY_MS, [this]() {
     ESP_LOGI(TAG, "Starting model loading...");
@@ -229,6 +245,14 @@ void MeterReaderTFLite::setup() {
     // After model loaded, we have input specs. Update CameraCoord.
     auto spec = this->tflite_coord_.get_model_spec();
 
+    // The camera is running by now, so a window's effect on the frame size is known.
+    if (this->esp32_camera_utils_) {
+      const auto size = this->esp32_camera_utils_->published_frame_size(this->camera_coord_.get_width(),
+                                                                        this->camera_coord_.get_height());
+      // Updates the current size only; the full frame stays the one a window reset restores.
+      this->camera_coord_.set_config(size.first, size.second, this->camera_coord_.get_format());
+    }
+
     // [MOVED] Sync Rotation FIRST
     if (this->esp32_camera_utils_) {
       this->rotation_ = this->esp32_camera_utils_->get_rotation();
@@ -240,9 +264,10 @@ void MeterReaderTFLite::setup() {
     this->camera_coord_.set_enable_preview(this->generate_preview_);
 
     // Use consolidated helper (replaces 4 copies of ImageProcessorConfig construction)
-    // Map: spec.input_type 1=FLOAT -> 0=FLOAT, 0=UINT8 -> 1=UINT8 (ImageProcessorInputType)
-    int processor_input_type = (spec.input_type == 1) ? 0 : 1;
+    // The runtime's InputType enum is mapped onto ImageProcessorInputType here.
+    int processor_input_type = TFLiteCoordinator::to_processor_input_type(spec.input_type);
     this->refresh_image_processor_config(processor_input_type);
+    this->resource_state_ = ResourceState::LOADED;
 
 // Setup Web Server Preview
 #ifdef USE_WEB_SERVER
@@ -288,20 +313,7 @@ void MeterReaderTFLite::setup() {
 #ifdef SUPPORT_DOUBLE_BUFFERING
 
   // 6. Setup Inference Object Pools
-  INFERENCE_POOL_SIZE.store(calculate_optimal_pool_size());
-  ESP_LOGI(TAG, "Auto-configured inference pool size: %zu entries", INFERENCE_POOL_SIZE.load());
-
-  // Allocate pools
-  inference_job_pool = std::make_unique<InferenceJob[]>(INFERENCE_POOL_SIZE.load());
-  inference_result_pool = std::make_unique<InferenceResult[]>(INFERENCE_POOL_SIZE.load());
-  inference_job_used = std::make_unique<bool[]>(INFERENCE_POOL_SIZE.load());
-  inference_result_used = std::make_unique<bool[]>(INFERENCE_POOL_SIZE.load());
-
-  // Initialize used flags
-  for (size_t i = 0; i < INFERENCE_POOL_SIZE.load(); ++i) {
-    inference_job_used[i] = false;
-    inference_result_used[i] = false;
-  }
+  allocate_inference_pools();
 
   // 7. Setup Double Buffering Pipeline
   this->start_inference_pipeline();
@@ -325,7 +337,8 @@ void MeterReaderTFLite::set_camera(camera::Camera *camera) {  // -> CameraCoord 
 
 void MeterReaderTFLite::set_debug(bool debug) {
   this->debug_ = debug;
-  this->tflite_coord_.set_debug(debug);
+  // The referenced model's verbose logging is set by `debug:` on its
+  // tflite_micro_runtime entry, not by this component's option.
   this->camera_coord_.set_debug(debug);
   this->flashlight_coord_.set_debug(debug);
 
@@ -412,10 +425,12 @@ void MeterReaderTFLite::loop() {
   if (state == FrameState::REQUESTED && (millis() - this->last_request_time_ > this->frame_request_timeout_ms_)) {
     FrameState expected = FrameState::REQUESTED;
     if (this->frame_state_.compare_exchange_strong(expected, FrameState::IDLE)) {
-      ESP_LOGE(TAG, "Frame request timed out (%u ms)! Camera Frame Failure.", this->frame_request_timeout_ms_);
+      ESP_LOGE(TAG, "Frame request timed out (%u ms)! Camera Frame Failure.",
+               static_cast<unsigned>(this->frame_request_timeout_ms_));
       if (this->main_logs_) {
         char msg[100];
-        snprintf(msg, sizeof(msg), "CRITICAL: Camera Frame Failure (Timeout %ums)", this->frame_request_timeout_ms_);
+        snprintf(msg, sizeof(msg), "CRITICAL: Camera Frame Failure (Timeout %ums)",
+                 static_cast<unsigned>(this->frame_request_timeout_ms_));
         this->main_logs_->publish_state(msg);
       }
       // Check if we need to force reset camera or just continue
@@ -609,8 +624,8 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   ScopedTimer timer("Total Processing");
   uint32_t start_time = timer.start_time();
 
-  if (!this->tflite_coord_.is_model_loaded()) {
-    ESP_LOGW(TAG, "Skipping frame - Model not loaded yet");
+  if (!this->tflite_coord_.is_model_loaded() || this->resource_state_ == ResourceState::UNLOADING) {
+    ESP_LOGW(TAG, "Skipping frame - Model not loaded");
     return;
   }
 
@@ -682,27 +697,19 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
       // Draw crop zones on the preview image for debugging visualization.
       if (this->show_crop_areas_) {
         auto draw_zones = this->crop_zone_handler_.get_zones();
-        if (preview->get_data_buffer()) {
-          uint8_t *buf = preview->get_data_buffer();
-
-          // Calculate dimensions based on current camera config and rotation
-          int w = this->camera_coord_.get_width();
-          int h = this->camera_coord_.get_height();
-          if (std::abs(this->rotation_ - 90.0f) < 0.1f || std::abs(this->rotation_ - 270.0f) < 0.1f) {
-            std::swap(w, h);
-          }
-          // The preview is the decoded and rotated master image: for arbitrary angles its size differs from the
-          // camera size
-          auto *rotated_preview = static_cast<esp32_camera_utils::RotatedPreviewImage *>(preview.get());
-          if (rotated_preview->get_width() > 0 && rotated_preview->get_height() > 0) {
-            w = rotated_preview->get_width();
-            h = rotated_preview->get_height();
-          }
-
-          auto spec = this->tflite_coord_.get_model_spec();
-          // Preview image is RGB888 (3 channels) from ImageProcessor
-          int channels = 3;
-
+        // The processor only caches RotatedPreviewImage. Its size and format are
+        // those of the processed frame: rotated, windowed or grayscale.
+        auto *image = static_cast<esp32_camera_utils::RotatedPreviewImage *>(preview.get());
+        const int w = image->get_width();
+        const int h = image->get_height();
+        int channels = 0;
+        if (image->get_format() == PIXFORMAT_GRAYSCALE) {
+          channels = 1;
+        } else if (image->get_format() == PIXFORMAT_RGB888) {
+          channels = 3;
+        }
+        uint8_t *buf = image->get_data_buffer();
+        if (buf != nullptr && channels != 0 && image->get_data_length() >= static_cast<size_t>(w) * h * channels) {
 #ifdef USE_CAMERA_DRAWING
           for (const auto &zone : draw_zones) {
             int zone_w = zone.x2 - zone.x1;
@@ -715,31 +722,29 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
         }
       }
       this->update_preview_image(preview);
-    } else if (frame && this->generate_preview_) {
-      // Fallback: the image processor did not cache a preview (non-JPEG format or memory pressure).
+    } else if (frame) {
+      // Fallback: the image processor did not cache a preview (a preview requested
+      // outside Setup Mode, a non-JPEG format or memory pressure).
       // Copy the raw frame's JPEG data so /preview serves it directly.
       size_t len = frame->get_data_length();
 
-      // Use pre-allocated buffer if it's large enough, otherwise allocate (with RAII)
-      uint8_t *copy_dst = nullptr;
-      bool from_prealloc = false;
-      if (this->preview_fallback_buffer_ && len <= this->preview_fallback_buffer_size_) {
-        copy_dst = this->preview_fallback_buffer_.get();
-        from_prealloc = true;
-      } else {
+      // The cached image owns its copy: the web server may still be reading the previous one.
+      bool is_spiram = true;
+      uint8_t *copy_dst = static_cast<uint8_t *>(heap_caps_malloc(len, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+      if (copy_dst == nullptr) {
+        is_spiram = false;
         copy_dst = static_cast<uint8_t *>(heap_caps_malloc(len, MALLOC_CAP_8BIT));
       }
-      if (copy_dst) {
+      if (copy_dst != nullptr) {
         memcpy(copy_dst, frame->get_data_buffer(), len);
-        bool is_spiram = heap_caps_get_free_size(MALLOC_CAP_SPIRAM) > 0;
+        // Neither jpeg-aligned nor pooled, so it is released with heap_caps_free().
         esp32_camera_utils::ImageProcessor::UniqueBufferPtr tracked_buf(
-            new esp32_camera_utils::ImageProcessor::TrackedBuffer(copy_dst, is_spiram, !from_prealloc, false, len));
+            new esp32_camera_utils::ImageProcessor::TrackedBuffer(copy_dst, is_spiram, false, false, len));
         auto cached = std::make_shared<esp32_camera_utils::RotatedPreviewImage>(
             std::move(tracked_buf), len, this->camera_coord_.get_width(), this->camera_coord_.get_height(),
             PIXFORMAT_JPEG);
         this->update_preview_image(cached);
-        ESP_LOGD(TAG, "Preview: cached raw frame fallback (%u bytes, spiram=%s, prealloc=%s)", len,
-                 is_spiram ? "yes" : "no", from_prealloc ? "yes" : "no");
+        ESP_LOGD(TAG, "Preview: cached raw frame fallback (%zu bytes, spiram=%s)", len, is_spiram ? "yes" : "no");
       }
     }
     if (this->request_preview_.load())
@@ -750,8 +755,9 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   if (this->debug_timing_) {
     // Acquisition: Time from Request (last_request_time_) to Arrival (pending_frame_acquisition_time_)
     // Wait: Time from Arrival to Start of Processing (preprocess_start)
-    ESP_LOGI(TAG, "Image Acquisition took %u ms", this->pending_frame_acquisition_time_ - this->last_request_time_);
-    ESP_LOGI(TAG, "Preprocessing (Crop/Scale) took %u ms", millis() - preprocess_start);
+    ESP_LOGI(TAG, "Image Acquisition took %u ms",
+             static_cast<unsigned>(this->pending_frame_acquisition_time_ - this->last_request_time_));
+    ESP_LOGI(TAG, "Preprocessing (Crop/Scale) took %u ms", static_cast<unsigned>(millis() - preprocess_start));
   }
 #endif
 
@@ -779,7 +785,7 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   job->start_time = start_time;
   job->request_time = this->last_request_time_;  // Pass request time for cycle calculation
 
-  ESP_LOGI(TAG, "Job prepared. Enqueuing... (Preprocessing took %u ms)", millis() - start_time);
+  ESP_LOGI(TAG, "Job prepared. Enqueuing... (Preprocessing took %u ms)", static_cast<unsigned>(millis() - start_time));
 
 // Flush data cache for any PSRAM-backed crop buffers before cross-core read.
 // Core 1 writes these buffers to PSRAM, Core 0 reads them for inference.
@@ -990,18 +996,25 @@ void MeterReaderTFLite::set_crop_zones(const std::string &zones_json) {
   this->crop_zone_handler_.update_zones(zones_json);
 }
 
-// Config Delegators
-void MeterReaderTFLite::set_tensor_arena_size(size_t size) { this->tflite_coord_.set_tensor_arena_size(size); }
-void MeterReaderTFLite::set_model_config(const std::string &type) { this->tflite_coord_.set_model_type(type); }
-void MeterReaderTFLite::set_model(const uint8_t *model, size_t length) { this->tflite_coord_.set_model(model, length); }
+#ifdef USE_METER_READER_CROP_ZONES_GLOBAL
+void MeterReaderTFLite::set_crop_zones_global(globals::GlobalsComponent<std::string> *global_var) {
+  // The handler only needs the backing string, not the component, so passing its
+  // value() reference keeps esp32_camera_utils free of any globals dependency.
+  this->crop_zone_handler_.set_crop_zones_global(global_var == nullptr ? nullptr : &global_var->value());
+}
+#endif
 
+// Config Delegators
 void MeterReaderTFLite::set_camera_image_format(int w, int h, const std::string &fmt) {
   this->camera_coord_.set_config(w, h, fmt);
   // Update ImageProcessor config if model is loaded
   if (this->tflite_coord_.is_model_loaded()) {
     auto spec = this->tflite_coord_.get_model_spec();
+    const std::string input_order =
+        this->input_order_.empty() ? TFLiteCoordinator::to_input_order_name(spec.input_channels) : this->input_order_;
     this->camera_coord_.update_image_processor_config(spec.input_width, spec.input_height, spec.input_channels,
-                                                      spec.input_type, spec.normalize, spec.input_order);
+                                                      TFLiteCoordinator::to_processor_input_type(spec.input_type),
+                                                      this->normalize_, input_order);
   }
 }
 
@@ -1043,32 +1056,10 @@ void MeterReaderTFLite::set_generate_preview(bool generate) {
   // Update Coordinator to enable/disable image caching dynamically
   this->camera_coord_.set_enable_preview(generate);
 
-  // Pre-allocate preview fallback buffer if needed (avoids heap alloc in loop())
-  if (generate && !this->preview_fallback_buffer_) {
-    // Prefer PSRAM for large buffers to preserve internal SRAM
-    uint8_t *buf =
-        static_cast<uint8_t *>(heap_caps_malloc(PREVIEW_FALLBACK_BUFFER_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
-    if (!buf) {
-      // Fallback to internal RAM if PSRAM not available
-      buf = static_cast<uint8_t *>(malloc(PREVIEW_FALLBACK_BUFFER_SIZE));
-    }
-    if (buf) {
-      this->preview_fallback_buffer_.reset(buf);
-      this->preview_fallback_buffer_size_ = PREVIEW_FALLBACK_BUFFER_SIZE;
-      ESP_LOGI(TAG, "Pre-allocated preview fallback buffer: %u bytes (PSRAM preferred)", PREVIEW_FALLBACK_BUFFER_SIZE);
-    } else {
-      ESP_LOGW(TAG, "Failed to allocate preview fallback buffer (%u bytes)", PREVIEW_FALLBACK_BUFFER_SIZE);
-    }
-  } else if (!generate && this->preview_fallback_buffer_) {
-    this->preview_fallback_buffer_.reset();
-    this->preview_fallback_buffer_size_ = 0;
-    ESP_LOGI(TAG, "Freed preview fallback buffer");
-  }
-
   // Refresh ImageProcessor config if model is loaded (uses consolidated helper)
   if (this->tflite_coord_.is_model_loaded()) {
     auto spec = this->tflite_coord_.get_model_spec();
-    int processor_input_type = (spec.input_type == 1) ? 0 : 1;
+    int processor_input_type = TFLiteCoordinator::to_processor_input_type(spec.input_type);
     this->refresh_image_processor_config(processor_input_type);
   }
 
@@ -1100,6 +1091,9 @@ void MeterReaderTFLite::capture_preview() {
   });
 }
 std::shared_ptr<camera::CameraImage> MeterReaderTFLite::get_preview_image() {
+  // Called by the web server: have the next processed frame refresh the preview,
+  // so /preview also works outside Setup Mode.
+  this->request_preview_.store(true);
   std::lock_guard<std::mutex> lock(this->preview_mutex_);
   return this->last_preview_image_;
 }
@@ -1139,7 +1133,7 @@ float MeterReaderTFLite::combine_readings(const esphome::StaticVector<float, 16>
     }
 
     // E7: avoid std::string += std::to_string(digit) heap allocs in the hot path.
-    char digit_buf[8];
+    char digit_buf[12];  // a single digit plus NUL; sized for the full int range
     snprintf(digit_buf, sizeof(digit_buf), "%d", digit);
     digit_string += digit_buf;
   }
@@ -1234,12 +1228,13 @@ bool MeterReaderTFLite::set_camera_window(int offset_x, int offset_y, int width,
 // Destructor
 MeterReaderTFLite::~MeterReaderTFLite() {
 #ifdef SUPPORT_DOUBLE_BUFFERING
-  this->stop_inference_pipeline();
+  while (!this->try_stop_inference_pipeline_())
+    vTaskDelay(pdMS_TO_TICKS(10));
 #endif
 }
 
 void MeterReaderTFLite::set_update_interval(uint32_t ms) {
-  ESP_LOGI(TAG, "Setting update interval: %u ms", ms);
+  ESP_LOGI(TAG, "Setting update interval: %u ms", static_cast<unsigned>(ms));
   PollingComponent::set_update_interval(ms);
 }
 
@@ -1269,7 +1264,7 @@ void MeterReaderTFLite::print_debug_info() {
 void MeterReaderTFLite::dump_config() {
   ESP_LOGCONFIG(TAG, "Meter Reader TFLite:");
   ESP_LOGCONFIG(TAG, "  Confidence Threshold: %.2f", this->confidence_threshold_);
-  ESP_LOGCONFIG(TAG, "  Update Interval: %u ms", this->get_update_interval());
+  ESP_LOGCONFIG(TAG, "  Update Interval: %u ms", static_cast<unsigned>(this->get_update_interval()));
 
 #ifdef SUPPORT_DOUBLE_BUFFERING
   ESP_LOGCONFIG(TAG, "  Pipeline: Double Buffering (Dual Core) ENABLED");
@@ -1292,10 +1287,15 @@ void MeterReaderTFLite::dump_config() {
 // Consolidated ImageProcessorConfig refresh -- replaces 4+ copies of the same logic
 void MeterReaderTFLite::refresh_image_processor_config(int processor_input_type) {
   auto spec = this->tflite_coord_.get_model_spec();
+  // The runtime no longer carries the model's channel order or normalization:
+  // the kind pipelines own them. A consumer-driven model states them itself,
+  // falling back to luma for a single-channel input and RGB otherwise.
+  const std::string input_order =
+      this->input_order_.empty() ? TFLiteCoordinator::to_input_order_name(spec.input_channels) : this->input_order_;
 
   // Update Camera Coordinator first
   this->camera_coord_.update_image_processor_config(spec.input_width, spec.input_height, spec.input_channels,
-                                                    processor_input_type, spec.normalize, spec.input_order);
+                                                    processor_input_type, this->normalize_, input_order);
 
   // Sync Utils if present
   if (this->esp32_camera_utils_) {
@@ -1315,8 +1315,8 @@ void MeterReaderTFLite::refresh_image_processor_config(int processor_input_type)
     config.model_channels = spec.input_channels;
     config.rotation = this->rotation_;
     config.input_type = static_cast<esp32_camera_utils::ImageProcessorInputType>(processor_input_type);
-    config.normalize = spec.normalize;
-    config.input_order = spec.input_order;
+    config.normalize = this->normalize_;
+    config.input_order = input_order;
 
     this->esp32_camera_utils_->reinitialize_image_processor(config);
   }
@@ -1324,8 +1324,10 @@ void MeterReaderTFLite::refresh_image_processor_config(int processor_input_type)
 
 }  // namespace meter_reader_tflite
 }  // namespace esphome
-#ifdef SUPPORT_DOUBLE_BUFFERING
+// The definitions below are outside the namespace in every build, not only with the task
 using namespace esphome::meter_reader_tflite;
+
+#ifdef SUPPORT_DOUBLE_BUFFERING
 
 void MeterReaderTFLite::inference_task(void *arg) {
   auto *self = static_cast<MeterReaderTFLite *>(arg);
@@ -1333,10 +1335,6 @@ void MeterReaderTFLite::inference_task(void *arg) {
 
   while (self->task_running_.load()) {
     // Idle until a job arrives (or shutdown is signalled via a poison pill).
-    // is_inferencing_ is only true during actual inference so
-    // stop_inference_pipeline() can distinguish "waiting for a job" (safe to
-    // cleanly stop) from "mid-inference" (pool slots + job owned on this stack).
-    self->is_inferencing_ = false;
     job = nullptr;
 
     // Use timeout to allow periodic checking of task_running_
@@ -1348,14 +1346,11 @@ void MeterReaderTFLite::inference_task(void *arg) {
         break;
       }
 
-      self->is_inferencing_ = true;
-
       ESP_LOGD(TAG, "Inference Task: Job received. Starting TFLite...");
       uint32_t start = millis();
 
       // Invoke TFLite (Thread-Safe because only this task calls it)
       auto tflite_results = self->tflite_coord_.run_inference(job->crops);
-      self->is_inferencing_ = false;
 
       InferenceResultPtr res = allocate_inference_result();
       res->inference_time = millis() - start;
@@ -1375,7 +1370,8 @@ void MeterReaderTFLite::inference_task(void *arg) {
       free_inference_job(job);
 
       // Send back
-      ESP_LOGD(TAG, "Inference Task: TFLite done in %u ms. Sending to output queue...", millis() - start);
+      ESP_LOGD(TAG, "Inference Task: TFLite done in %u ms. Sending to output queue...",
+               static_cast<unsigned>(millis() - start));
       InferenceResult *res_ptr = res.get();
       if (xQueueSend(self->output_queue_, &res_ptr, 100 / portTICK_PERIOD_MS) != pdTRUE) {
         // Queue push failed, likely due to main loop backpressure. Drop result to prevent blocking.
@@ -1384,11 +1380,10 @@ void MeterReaderTFLite::inference_task(void *arg) {
         res.release();  // Ownership transferred to queue consumer
       }
       job = nullptr;
-    } else {
-      self->is_inferencing_ = false;
     }
   }
   ESP_LOGI(TAG, "Inference task stopping...");
+  self->task_exited_.store(true);
   vTaskDelete(nullptr);
 }
 
@@ -1408,6 +1403,7 @@ void MeterReaderTFLite::start_inference_pipeline() {
     return;
   }
 
+  this->task_exited_ = false;
   this->task_running_ = true;
   BaseType_t res = xTaskCreatePinnedToCore(MeterReaderTFLite::inference_task, "inference_task",
                                            16384,  // Stack size
@@ -1428,36 +1424,19 @@ void MeterReaderTFLite::start_inference_pipeline() {
   ESP_LOGI(TAG, "Double Buffering active on Core 0");
 }
 
-void MeterReaderTFLite::stop_inference_pipeline() {
+bool MeterReaderTFLite::try_stop_inference_pipeline_() {
   if (!this->inference_task_handle_)
-    return;
+    return true;
 
-  ESP_LOGI(TAG, "Stopping Inference Pipeline...");
-  this->task_running_ = false;
-
-  // Poison pill: a nullptr InferenceJob* wakes a blocked inference task and tells
-  // it to exit cleanly via vTaskDelete(nullptr). Stack destructors (InferenceResultPtr,
-  // InferenceJob*) run, releasing pool slots instead of leaking them.
-  InferenceJob *poison = nullptr;
-  xQueueSend(this->input_queue_, &poison, 0);
-
-  // Wait for the task to exit via the poison-pill path (clean, no pool-slot leak).
-  // Give it 3 seconds to finish a possibly in-flight inference and observe the pill.
-  uint32_t start = millis();
-  while (eTaskGetState(this->inference_task_handle_) != eDeleted) {
-    if (millis() - start > 3000) {
-      // Last resort: force-delete. This only happens if the task is stuck mid-inference
-      // (e.g. extreme PSRAM fragmentation stalling heap_caps_aligned_alloc for >3s).
-      ESP_LOGW(TAG, "Timeout (3s) waiting for inference task to exit. Force deleting.");
-      if (this->is_inferencing_.load()) {
-        ESP_LOGE(TAG, "Task force-deleted mid-inference -- pool slots and job owned on its stack "
-                      "ARE LEAKED (repeated unload/reload may exhaust the pool)");
-      }
-      vTaskDelete(this->inference_task_handle_);
-      break;
-    }
-    vTaskDelay(pdMS_TO_TICKS(10));
+  if (this->task_running_.exchange(false)) {
+    ESP_LOGI(TAG, "Stopping Inference Pipeline...");
+    // Poison pill: a nullptr InferenceJob* wakes a blocked inference task. When
+    // the queue is full instead, the task sees task_running_ after its job.
+    InferenceJob *poison = nullptr;
+    xQueueSend(this->input_queue_, &poison, 0);
   }
+  if (!this->task_exited_.load())
+    return false;
   this->inference_task_handle_ = nullptr;
 
   // Drain input queue to free InferenceJob pointers
@@ -1480,6 +1459,7 @@ void MeterReaderTFLite::stop_inference_pipeline() {
   this->output_queue_ = nullptr;
 
   ESP_LOGI(TAG, "Inference Pipeline Stopped");
+  return true;
 }
 
 #endif
@@ -1533,7 +1513,7 @@ void MeterReaderTFLite::update_calibration(float confidence) {
     this->calibration_.best_post = this->calibration_.current_post;
     this->calibration_.best_confidence = confidence;
     snprintf(log_msg, sizeof(log_msg), "Baseline Conf: %.1f%%. Testing Pre: %u", confidence * 100.0f,
-             this->calibration_.current_pre);
+             static_cast<unsigned>(this->calibration_.current_pre));
     next_step = true;
   } else {
     // Check if worse
@@ -1546,12 +1526,13 @@ void MeterReaderTFLite::update_calibration(float confidence) {
         this->calibration_.current_pre = this->calibration_.best_pre;     // Revert
         this->calibration_.current_post = this->calibration_.start_post;  // Start Post phase
         snprintf(log_msg, sizeof(log_msg), "Pre-Phase Done. Best: %ums. Starting Post-Phase.",
-                 this->calibration_.best_pre);
+                 static_cast<unsigned>(this->calibration_.best_pre));
       } else if (this->calibration_.state == FlashCalibrationHandler::CALIBRATING_POST) {
         this->calibration_.state = FlashCalibrationHandler::FINISHED;
         this->calibration_.current_post = this->calibration_.best_post;  // Revert
-        snprintf(log_msg, sizeof(log_msg), "Calibration Done! Best: Pre=%ums, Post=%ums", this->calibration_.best_pre,
-                 this->calibration_.best_post);
+        snprintf(log_msg, sizeof(log_msg), "Calibration Done! Best: Pre=%ums, Post=%ums",
+                 static_cast<unsigned>(this->calibration_.best_pre),
+                 static_cast<unsigned>(this->calibration_.best_post));
         if (this->main_logs_)
           this->main_logs_->publish_state(log_msg);
       }
@@ -1560,11 +1541,13 @@ void MeterReaderTFLite::update_calibration(float confidence) {
       this->calibration_.best_confidence = confidence;
       if (this->calibration_.state == FlashCalibrationHandler::CALIBRATING_PRE) {
         this->calibration_.best_pre = this->calibration_.current_pre;
-        snprintf(log_msg, sizeof(log_msg), "Pre-Time %ums OK (Wait 1s...)", this->calibration_.current_pre);
+        snprintf(log_msg, sizeof(log_msg), "Pre-Time %ums OK (Wait 1s...)",
+                 static_cast<unsigned>(this->calibration_.current_pre));
         next_step = true;
       } else {
         this->calibration_.best_post = this->calibration_.current_post;
-        snprintf(log_msg, sizeof(log_msg), "Post-Time %ums OK (Wait 1s...)", this->calibration_.current_post);
+        snprintf(log_msg, sizeof(log_msg), "Post-Time %ums OK (Wait 1s...)",
+                 static_cast<unsigned>(this->calibration_.current_post));
         next_step = true;
       }
     }
@@ -1602,8 +1585,8 @@ void MeterReaderTFLite::update_calibration(float confidence) {
   } else {
     // Finished, do final logging
     char fin[100];
-    snprintf(fin, sizeof(fin), "Done. Optimal: Pre=%ums, Post=%ums", this->calibration_.best_pre,
-             this->calibration_.best_post);
+    snprintf(fin, sizeof(fin), "Done. Optimal: Pre=%ums, Post=%ums", static_cast<unsigned>(this->calibration_.best_pre),
+             static_cast<unsigned>(this->calibration_.best_post));
     if (this->main_logs_)
       this->main_logs_->publish_state(fin);
     if (this->inference_logs_)
@@ -1614,7 +1597,13 @@ void MeterReaderTFLite::update_calibration(float confidence) {
 }
 
 void MeterReaderTFLite::unload_resources() {
+  if (this->resource_state_ != ResourceState::LOADED) {
+    ESP_LOGW(TAG, "Unload ignored: resources are %s",
+             this->resource_state_ == ResourceState::UNLOADED ? "already unloaded" : "still loading or unloading");
+    return;
+  }
   ESP_LOGI(TAG, "Unloading MeterReaderTFLite resources...");
+  this->resource_state_ = ResourceState::UNLOADING;
 
   // 1. Pause processing
   this->pause_processing_.store(true);
@@ -1622,8 +1611,16 @@ void MeterReaderTFLite::unload_resources() {
   // 2. Stop Flashlight (stop timers/sequences)
   this->flashlight_coord_.disable_flash();
 
+  this->finish_unload_();
+}
+
+void MeterReaderTFLite::finish_unload_() {
 #ifdef SUPPORT_DOUBLE_BUFFERING
-  this->stop_inference_pipeline();
+  // A running inference owns the model and its locks; come back when it is done.
+  if (!this->try_stop_inference_pipeline_()) {
+    this->set_timeout("finish_unload", 100, [this]() { this->finish_unload_(); });
+    return;
+  }
 #endif
 
   // 3. Unload TFLite Model & Arena
@@ -1639,6 +1636,7 @@ void MeterReaderTFLite::unload_resources() {
   inference_job_used.reset();
   inference_result_used.reset();
 #endif
+  this->resource_state_ = ResourceState::UNLOADED;
 
   // 6. Force Heap Collection/Debug
   ESP_LOGI(TAG, "Resources unloaded. Heap status:");
@@ -1648,38 +1646,33 @@ void MeterReaderTFLite::unload_resources() {
 }
 
 void MeterReaderTFLite::reload_resources() {
-  ESP_LOGI(TAG, "Reloading MeterReaderTFLite resources...");
-
-#ifdef SUPPORT_DOUBLE_BUFFERING
-  // 1. Re-allocate Pools
-  INFERENCE_POOL_SIZE.store(calculate_optimal_pool_size());
-  inference_job_pool = std::make_unique<InferenceJob[]>(INFERENCE_POOL_SIZE.load());
-  inference_result_pool = std::make_unique<InferenceResult[]>(INFERENCE_POOL_SIZE.load());
-  inference_job_used = std::make_unique<bool[]>(INFERENCE_POOL_SIZE.load());
-  inference_result_used = std::make_unique<bool[]>(INFERENCE_POOL_SIZE.load());
-
-  for (size_t i = 0; i < INFERENCE_POOL_SIZE.load(); ++i) {
-    inference_job_used[i] = false;
-    inference_result_used[i] = false;
+  if (this->resource_state_ != ResourceState::UNLOADED) {
+    ESP_LOGW(TAG, "Reload ignored: unload the resources first");
+    return;
   }
+  ESP_LOGI(TAG, "Reloading MeterReaderTFLite resources...");
+  this->resource_state_ = ResourceState::LOADING;
 
-  this->start_inference_pipeline();
-#endif
-
-  // 2. Reload Model & Config
   // Use timeout to schedule on main loop tick to avoid stack issues/recursion
   this->set_timeout(100, [this]() {
     if (!this->tflite_coord_.load_model()) {
       ESP_LOGE(TAG, "Failed to reload model!");
+      this->resource_state_ = ResourceState::UNLOADED;
       return;
     }
 
     // Use consolidated helper (replaces duplicated ImageProcessorConfig construction)
     auto spec = this->tflite_coord_.get_model_spec();
-    int processor_input_type = (spec.input_type == 1) ? 0 : 1;
+    int processor_input_type = TFLiteCoordinator::to_processor_input_type(spec.input_type);
     this->refresh_image_processor_config(processor_input_type);
 
+#ifdef SUPPORT_DOUBLE_BUFFERING
+    allocate_inference_pools();
+    this->start_inference_pipeline();
+#endif
+
     // Resume processing
+    this->resource_state_ = ResourceState::LOADED;
     this->pause_processing_.store(false);
     ESP_LOGI(TAG, "Resources reloaded and processing resumed.");
   });

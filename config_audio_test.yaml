@@ -1,0 +1,107 @@
+# Audio test: wake word detection with tflite_audio (esphome/esphome#23115) on top
+# of tflite_micro_runtime, loaded from the copies in ./components.
+#
+# This demonstrates:
+#   1. A streaming wake word model (int8 [1, slices, 40] input, uint8 [1, 1]
+#      output), here the official okay_nabu model
+#   2. Audio capture, spectrogram features and the sliding window detection
+#   3. tflite_audio.start / tflite_audio.stop: nothing listens until it is started
+#   4. The shared invoke lock (esphome/esphome#23455) taken by the runtime
+#
+# The component has not run on a device yet (see the pull request).
+
+substitutions:
+  name: microwakeword-test
+  friendly_name: "Micro Wake Word Test"
+  id_prefix: mww
+
+  revision: "0.1"
+  esphome_min_version: "2026.12.0"
+
+  # time
+  TZ: Europe/Zurich  # timezone
+  reboot_days_of_week: MON
+  reboot_hours: 5
+  reboot_minutes: 0
+  reboot_seconds: 0
+
+# esphome:
+  # name: ${name}
+  # friendly_name: ${friendly_name}
+  # platform: ESP32
+  # board: esp32-s3-devkitc-1
+
+logger:
+
+# The runtime and its sub-components; tflite_audio is added under `packages:`.
+external_components: !include tflite_external_components.yaml
+
+# The settings are those of the model's official manifest (okay_nabu.json).
+tflite_audio:
+  - id: ${id_prefix}_wake_word
+    model: "github://esphome/micro-wake-word-models/models/v2/okay_nabu.tflite@main"
+    compressed: true
+    microphone: ${id_prefix}_mic
+    wake_word: "Okay Nabu"
+    probability_cutoff: 97%
+    sliding_window_size: 5
+    features_step_size: 10
+    stop_after_detection: false
+    on_detection:
+      - logger.log:
+          format: "Detected %s"
+          args: [wake_word.c_str()]
+
+esphome:
+  on_boot:
+    - tflite_audio.start: ${id_prefix}_wake_word
+
+# Microphone reference (replace with your actual microphone pinout)
+i2s_audio:
+  i2s_lrclk_pin: GPIO9
+  i2s_bclk_pin: GPIO8
+
+microphone:
+  - platform: i2s_audio
+    id: ${id_prefix}_mic
+    i2s_din_pin: GPIO11
+    channel: left
+    pdm: false
+    bits_per_sample: 16bit
+    adc_type: external
+
+packages:
+  # Board Configuration (Mutually Exclusive)
+  - !include boards/board_freenove_esp32-s3-n8r8.yaml
+  # - !include boards/board_Seeed_Studio_XIAO_ESP32-S3_sense.yaml
+  # - !include boards/board_generic_esp32-s3-n16r8.yaml
+  # - !include boards/board_wrover_kit.yaml
+  # - !include boards/board_m5stack_psram.yaml
+  # - !include boards/board_esp32cam_aithinker.yaml #esp32_camera.yaml > power_down_pin must be enabled
+  # - !include boards/board_AI-On-The-Edge-Cam_Esp32-S3.yaml
+
+  # - !include debug_board.yaml
+
+  # Component-specific controls (comment to disable individual controls)
+  # - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
+  # - !include components/value_validator/value_validator_controls.yaml
+  # - !include components/flash_light_controller/flash_light_controller_controls.yaml
+  # - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
+  # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml
+  # - !include components/value_validator/value_validator_dial_controls.yaml
+
+  # camera configs
+  # - !include camera_options.yaml
+  # - !include esp32_camera.yaml
+  # - !include camera_webserver.yaml # generate_preview must be set to true is used
+
+  # network choice
+  - !include wifi.yaml
+  # - !include lan.yaml # only for AI-On-The-Edge-Cam_Esp32-S3.yaml + wifi must be disabled
+
+  # others
+  - !include globals.yaml
+  - !include switch_others.yaml
+  - !include sensor_others.yaml
+  - !include logger.yaml
+  - !include time.yaml

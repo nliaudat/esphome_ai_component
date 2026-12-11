@@ -7,8 +7,15 @@
 #include "esphome/components/text_sensor/text_sensor.h"
 #include "esphome/components/button/button.h"
 #include "esphome/components/light/light_state.h"
-#include "esphome/components/globals/globals_component.h"
 #include "esphome/core/helpers.h"
+
+// Forward-declared rather than included: `globals` is MULTI_CONF, so auto-loading
+// it would make every user declare a `globals:` entry. This header only takes a
+// pointer to GlobalsComponent; set_crop_zones_global() dereferences it in the .cpp,
+// which includes the real header.
+namespace esphome::globals {
+template<typename T> class GlobalsComponent;
+}
 
 // Coordinators
 #include "tflite_coordinator.h"
@@ -36,13 +43,12 @@
 #include <atomic>
 #include <mutex>
 
-// FreeDeleter for PSRAM/internal RAM buffers (shared with value_validator pattern)
-struct FreeDeleter {
-  void operator()(uint8_t *p) const { free(p); }
-};
+// The configuration options, including the one that turns the inference task off
+#include "esphome/core/defines.h"
 
 // Check for Dual Core capability
-#if !defined(CONFIG_FREERTOS_UNICORE) && (portNUM_PROCESSORS > 1)
+#if !defined(CONFIG_FREERTOS_UNICORE) && (portNUM_PROCESSORS > 1) && \
+    !defined(METER_READER_TFLITE_FOREGROUND_INFERENCE)
 #define SUPPORT_DOUBLE_BUFFERING
 #endif
 
@@ -51,8 +57,6 @@ struct FreeDeleter {
 #include "freertos/task.h"
 #include "freertos/queue.h"
 #endif
-
-#include "esphome/core/defines.h"
 
 #ifdef USE_METER_READER_TFLITE
 
@@ -82,23 +86,8 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   // Config Setters (Delegated)
   void set_confidence_threshold(float threshold) { this->confidence_threshold_ = threshold; }
 
-  // New mode: set a reference to an externally-managed TFLiteMicroHelper
-  void set_tflite(tflite_micro_helper::TFLiteMicroHelper *tflite) { this->tflite_coord_.set_tflite(tflite); }
-
-  // Legacy mode: set model data directly
-  void set_tensor_arena_size(size_t size_bytes);        // -> TFLite
-  void set_model(const uint8_t *model, size_t length);  // -> TFLite
-
-  // Dynamic model config setters (delegated to TFLiteCoordinator)
-  void set_input_type(const std::string &t) { this->tflite_coord_.set_input_type(t); }
-  void set_input_channels(int c) { this->tflite_coord_.set_input_channels(c); }
-  void set_input_width(int w) { this->tflite_coord_.set_input_width(w); }
-  void set_input_height(int h) { this->tflite_coord_.set_input_height(h); }
-  void set_output_processing(const std::string &p) { this->tflite_coord_.set_output_processing(p); }
-  void set_scale_factor(float f) { this->tflite_coord_.set_scale_factor(f); }
-  void set_input_order(const std::string &o) { this->tflite_coord_.set_input_order(o); }
-  void set_normalize(bool n) { this->tflite_coord_.set_normalize(n); }
-  void set_invert(bool i) { this->tflite_coord_.set_invert(i); }
+  // The model is owned and configured by the tflite_micro_runtime component.
+  void set_tflite(tflite_micro_runtime::TFLiteMicroHelper *tflite) { this->tflite_coord_.set_tflite(tflite); }
 
   void set_value_sensor(sensor::Sensor *sensor) { this->value_sensor_ = sensor; }
   void set_confidence_sensor(sensor::Sensor *sensor) { this->confidence_sensor_ = sensor; }
@@ -109,24 +98,33 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
 #endif
 
   void set_crop_zones(const std::string &zones_json);
-  void set_crop_zones_global(globals::GlobalsComponent<std::string> *global_var) {
-    this->crop_zone_handler_.set_crop_zones_global(global_var);
-  }
+#ifdef USE_METER_READER_CROP_ZONES_GLOBAL
+  void set_crop_zones_global(globals::GlobalsComponent<std::string> *global_var);
+#endif
 
   void set_camera_image_format(int width, int height, const std::string &pixel_format);  // -> CameraCoord & TFLite
   void set_camera(camera::Camera *camera);                                               // -> CameraCoord
+#ifdef USE_ESP32_CAMERA_UTILS_DECODER
+  void set_decoder(camera::Decoder *decoder) { this->camera_coord_.set_decoder(decoder); }
+#endif
 
   sensor::Sensor *get_value_sensor() const { return value_sensor_; }
   sensor::Sensor *get_confidence_sensor() const { return confidence_sensor_; }
 
-  void set_model_config(const std::string &model_type);              // -> TFLite
   void set_rotation(float rotation) { this->rotation_ = rotation; }  // Storage, passed to TFLite late
+  // The kind pipelines own channel order and normalization; a consumer-driven
+  // runtime entry states them here. Empty input_order means "derive from the
+  // model's input_channels" (GRAY for 1, RGB otherwise).
+  void set_input_order(const std::string &order) { this->input_order_ = order; }
+  void set_normalize(bool normalize) { this->normalize_ = normalize; }
 
   void set_generate_preview(bool generate);
   void set_show_crop_areas(bool show) { this->show_crop_areas_ = show; }
 
   void take_preview_image();
   void capture_preview();
+  /// Whether Setup Mode (continuous preview with the flash on) is active.
+  bool get_generate_preview() const { return this->generate_preview_; }
   std::shared_ptr<camera::CameraImage> get_preview_image();
 
  protected:
@@ -183,6 +181,8 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   void set_main_logs(text_sensor::TextSensor *main_logs) { this->main_logs_ = main_logs; }
 
   void set_esp32_camera_utils(esp32_camera_utils::Esp32CameraUtils *utils) { this->esp32_camera_utils_ = utils; }
+  // The auto-loaded helper, for lambdas such as the camera window services.
+  esp32_camera_utils::Esp32CameraUtils *get_esp32_camera_utils() const { return this->esp32_camera_utils_; }
 
 #ifdef USE_DATA_COLLECTOR
   void set_data_collector(data_collector::DataCollector *collector) { this->data_collector_ = collector; }
@@ -260,6 +260,8 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   uint32_t frame_request_timeout_ms_{15000};
   float high_confidence_threshold_{0.90f};
   float rotation_{0.0f};
+  std::string input_order_{};
+  bool normalize_{false};
   bool generate_preview_{false};
   bool show_crop_areas_{true};
   bool debug_{false};
@@ -267,9 +269,12 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   bool window_active_{false};
   bool enable_flash_calibration_{false};
 
-  // Preview fallback buffer -- pre-allocated in PSRAM (preferred) to avoid heap alloc in loop()
-  std::unique_ptr<uint8_t[], FreeDeleter> preview_fallback_buffer_;
-  size_t preview_fallback_buffer_size_{0};
+  // Unload and reload run over several loop iterations; this rejects a request
+  // that arrives while the previous one is unfinished. LOADING until the first load.
+  enum class ResourceState : uint8_t { LOADING, LOADED, UNLOADING, UNLOADED };
+  ResourceState resource_state_{ResourceState::LOADING};
+  /// Release the resources once the inference task has exited; retries until then.
+  void finish_unload_();
 
 // Data Collection
 #ifdef USE_DATA_COLLECTOR
@@ -396,11 +401,14 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   static void inference_task(void *arg);
 
   // Sync state for safe unloading
-  std::atomic<bool> is_inferencing_{false};
   std::atomic<bool> task_running_{false};
+  /// Set by the task as its last use of this object, right before it deletes itself.
+  std::atomic<bool> task_exited_{false};
 
   void start_inference_pipeline();
-  void stop_inference_pipeline();
+  /// Ask the task to stop and release the queues once it has. False while it is
+  /// still running: it is never force-deleted, because it may hold model locks.
+  bool try_stop_inference_pipeline_();
 
 #endif
 };

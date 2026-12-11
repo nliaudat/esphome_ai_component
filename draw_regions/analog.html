@@ -1441,6 +1441,7 @@
                 const rawVal = kvMatch[2].trim();
                 const value = rawVal ? parseValue(rawVal) : null;
 
+                if (currentSection === 'meter_reader_tflite' && key === 'rotation') result.rotation = value;
                 if (currentSection === 'esp32_camera_utils') {
                     if (key === 'rotation') result.rotation = value;
                     if (key === 'camera_resolution' && typeof rawVal === 'string') {

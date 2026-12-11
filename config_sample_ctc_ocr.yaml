@@ -1,0 +1,71 @@
+# Sample: text line OCR, InviolusOCR nano int8 (CC-BY-NC-SA-4.0, non-commercial) on tflite_ctc (esphome/esphome#23384).
+
+substitutions:
+  name: sample-ctc
+  friendly_name: "Sample CTC OCR"
+  id_prefix: ctc
+
+  revision: "0.1"
+  esphome_min_version: "2026.12.0"
+
+  # time
+  TZ: Europe/Zurich  # timezone
+  reboot_days_of_week: MON
+  reboot_hours: 5
+  reboot_minutes: 0
+  reboot_seconds: 0
+
+# esphome:
+  # name: ${name}
+  # friendly_name: ${friendly_name}
+  # platform: ESP32
+  # board: esp32-s3-devkitc-1
+
+logger:
+
+external_components: !include tflite_external_components.yaml
+
+tflite_ctc:
+  - id: ${id_prefix}_ctc
+    decoder_id: ${id_prefix}_ctc_decoder
+    model: samples/models/inviolusocr_nano_int8.tflite
+    compressed: true
+    # int8 [1, 32, 160, 1] in, int8 [1, 40, 90] out. Class 0 is padding (empty
+    # label), 1..88 the alphabet, 89 the CTC blank (the last class, the default).
+    labels: ["", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", " ", "ç", "ğ", "ı", "İ", "ö", "ş", "ü", "Ç", "Ğ", "Ö", "Ş", "Ü", ".", ",", ":", ";", "!", "?", "-", "_", "/", "(", ")", "'", "%"]
+
+packages:
+  # Board Configuration (Mutually Exclusive)
+  - !include boards/board_freenove_esp32-s3-n8r8.yaml
+  # - !include boards/board_Seeed_Studio_XIAO_ESP32-S3_sense.yaml
+  # - !include boards/board_generic_esp32-s3-n16r8.yaml
+  # - !include boards/board_wrover_kit.yaml
+  # - !include boards/board_m5stack_psram.yaml
+  # - !include boards/board_esp32cam_aithinker.yaml #esp32_camera.yaml > power_down_pin must be enabled
+  # - !include boards/board_AI-On-The-Edge-Cam_Esp32-S3.yaml
+
+  # - !include debug_board.yaml
+
+  # Component-specific controls (comment to disable individual controls)
+  # - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
+  # - !include components/value_validator/value_validator_controls.yaml
+  # - !include components/flash_light_controller/flash_light_controller_controls.yaml
+  # - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
+  # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml
+  # - !include components/value_validator/value_validator_dial_controls.yaml
+
+  # camera configs
+  # - !include camera_options.yaml
+  # - !include esp32_camera.yaml
+  # - !include camera_webserver.yaml # generate_preview must be set to true is used
+
+  # network choice
+  - !include wifi.yaml
+  # - !include lan.yaml # only for AI-On-The-Edge-Cam_Esp32-S3.yaml + wifi must be disabled
+
+  # others
+  - !include globals.yaml
+  - !include switch_others.yaml
+  - !include sensor_others.yaml
+  - !include logger.yaml
+  - !include time.yaml

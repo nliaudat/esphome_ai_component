@@ -1,5 +1,7 @@
 # ESP32 Camera Utils Controls for Home Assistant
-# Exposes esp32_camera_utils parameters for runtime configuration
+# Exposes the parameters of esp32_camera_utils, which meter_reader_tflite loads
+# by itself, for runtime configuration. Needs a meter_reader_tflite with the id
+# ${id_prefix}_meter_reader.
 # Comment out sections you don't need to reduce Home Assistant entity count
 
 switch:
@@ -112,7 +114,7 @@ number:
   #   set_action:
   #     - lambda: |-
   #         if (id(${id_prefix}_camera_utils) != nullptr) {
-  #           id(${id_prefix}_camera_utils)->set_rotation(x);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_rotation(x);
   #         }
 
   # # ===== Scaler Controls (comment out if not using scaler) =====
@@ -133,7 +135,7 @@ number:
   #     - lambda: |-
   #         if (id(${id_prefix}_camera_utils) != nullptr) {
   #           int h = id(${id_prefix}_scaler_height).state;
-  #           id(${id_prefix}_camera_utils)->set_scaler_config((int)x, h);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_scaler_config((int)x, h);
   #         }
 
   # # Scaler Height
@@ -153,7 +155,7 @@ number:
   #     - lambda: |-
   #         if (id(${id_prefix}_camera_utils) != nullptr) {
   #           int w = id(${id_prefix}_scaler_width).state;
-  #           id(${id_prefix}_camera_utils)->set_scaler_config(w, (int)x);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_scaler_config(w, (int)x);
   #         }
 
   # # ===== Cropper Controls (comment out if not using cropper) =====
@@ -176,7 +178,7 @@ number:
   #           int h = id(${id_prefix}_cropper_height).state;
   #           int ox = id(${id_prefix}_cropper_offset_x).state;
   #           int oy = id(${id_prefix}_cropper_offset_y).state;
-  #           id(${id_prefix}_camera_utils)->set_cropper_config((int)x, h, ox, oy);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_cropper_config((int)x, h, ox, oy);
   #         }
 
   # # Cropper Height
@@ -198,7 +200,7 @@ number:
   #           int w = id(${id_prefix}_cropper_width).state;
   #           int ox = id(${id_prefix}_cropper_offset_x).state;
   #           int oy = id(${id_prefix}_cropper_offset_y).state;
-  #           id(${id_prefix}_camera_utils)->set_cropper_config(w, (int)x, ox, oy);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_cropper_config(w, (int)x, ox, oy);
   #         }
 
   # # Cropper Offset X
@@ -220,7 +222,7 @@ number:
   #           int w = id(${id_prefix}_cropper_width).state;
   #           int h = id(${id_prefix}_cropper_height).state;
   #           int oy = id(${id_prefix}_cropper_offset_y).state;
-  #           id(${id_prefix}_camera_utils)->set_cropper_config(w, h, (int)x, oy);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_cropper_config(w, h, (int)x, oy);
   #         }
 
   # # Cropper Offset Y
@@ -242,7 +244,7 @@ number:
   #           int w = id(${id_prefix}_cropper_width).state;
   #           int h = id(${id_prefix}_cropper_height).state;
   #           int ox = id(${id_prefix}_cropper_offset_x).state;
-  #           id(${id_prefix}_camera_utils)->set_cropper_config(w, h, ox, (int)x);
+  #           id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_cropper_config(w, h, ox, (int)x);
   #         }
 
 # API Services
@@ -258,7 +260,7 @@ api:
       then:
         - lambda: |-
             if (offset_x >= 0 && offset_y >= 0 && width > 0 && height > 0) {
-              id(${id_prefix}_camera_utils)->set_camera_window(offset_x, offset_y, width, height);
+              id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->set_camera_window(offset_x, offset_y, width, height);
             }
 
     # Reset Camera Window
@@ -266,4 +268,4 @@ api:
       then:
         - lambda: |-
             int width, height;
-            id(${id_prefix}_camera_utils)->reset_window(width, height);
+            id(${id_prefix}_meter_reader)->get_esp32_camera_utils()->reset_window(width, height);

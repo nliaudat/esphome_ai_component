@@ -17,7 +17,7 @@ project:
   repo: "https://github.com/nliaudat/esphome_ai_component"
   license: "Apache 2.0 OR MIT (dual license)"
   target_boards: ["ESP32", "ESP32-S2", "ESP32-S3", "ESP32-C3"]
-  esphome_version: "2026.1.0+ (C++20, ESP-IDF 5.5.2)"
+  esphome_version: "2026.12.0+ (C++20, ESP-IDF 6.1.1)"
   note: "SINGLE SOURCE OF TRUTH for all code reviews. Generic C++ advice OVERRIDDEN."
 
 # =============================================================================
@@ -28,30 +28,49 @@ components:
     status: active
     version: "2.0+"
     description: "AI PRIMARY --- Digit recognition with TFLite"
-    depends: [tflite_micro_helper, esp32_camera_utils]
+    depends: [tflite_micro_runtime, esp32_camera_utils]
     optional: [value_validator, flash_light_controller, data_collector]
-  ssocr_reader:
+  ssocr_reader_runner:
     status: alpha
-    description: "NO AI --- Seven-segment OCR"
+    description: "NO AI --- Seven-segment OCR on camera_decoder + seven_segment_ocr"
+    depends: [camera_decoder, seven_segment_ocr]
+    optional: [value_validator, flash_light_controller]
+  ssocr_reader_legacy:
+    status: legacy
+    description: "NO AI --- Seven-segment OCR (self-contained, superseded by the runner)"
     depends: [esp32_camera_utils]
     optional: [value_validator]
-  analog_reader:
+  analog_gauge_reader_runner:
     status: alpha
-    description: "NO AI --- Analog dial/gauge"
+    description: "NO AI --- Analog dial/gauge on camera_decoder + gauge_needle_detector"
+    depends: [camera_decoder, gauge_needle_detector]
+    optional: [value_validator, flash_light_controller]
+  analog_gauge_reader_legacy:
+    status: legacy
+    description: "NO AI --- Analog dial/gauge (self-contained, superseded by the runner)"
     depends: [esp32_camera_utils]
     optional: [value_validator]
   value_validator:
     status: active
     description: "SHARED --- Reading validation engine"
-    used_by: [meter_reader_tflite, ssocr_reader, analog_reader]
+    used_by:
+      [
+        meter_reader_tflite,
+        ssocr_reader_runner,
+      ssocr_reader_legacy,
+        analog_gauge_reader_legacy,
+        analog_gauge_reader_runner,
+      ]
   esp32_camera_utils:
     status: active
     description: "SHARED --- Image processing core"
     used_by: [All reader components]
-  tflite_micro_helper:
+  tflite_micro_runtime:
     status: active
-    description: "SHARED --- TFLite runtime wrapper"
+    description: "SHARED --- TFLite runtime wrapper (split series: runtime + model_loader + model_debug)"
+    source: "external component, esphome PRs #21282-#21287, #23037, #23267"
     used_by: [meter_reader_tflite]
+    note: "Model declared once in the runtime YAML entry; consumers reference it by ID"
   flash_light_controller:
     status: active
     description: "SHARED --- Illumination timing"
@@ -96,7 +115,8 @@ universal:
 # S3.2 TFLITE CONSUMER RULES
 # =============================================================================
 tflite_consumer:
-  detection: ["includes tensorflow/lite/* headers", "depends on tflite_micro_helper", "uses TfLiteTensor or MicroInterpreter"]
+  detection: ["includes tensorflow/lite/* headers", "depends on tflite_micro_runtime", "uses TfLiteTensor or MicroInterpreter"]
+  model_config: "Declared ONCE in a `tflite_micro_runtime:` entry (model:, tensor_arena_size:, debug:); consumers reference it by ID and MUST NOT emit model codegen (set_model/set_tensor_arena_size/RawExpression model paths)"
   required:
     - "Tensor arena user-configurable: 512KB (ESP32), 768KB (ESP32-S3)"
     - "PSRAM-aware arena via MemoryManager::allocate_tensor_arena() using heap_caps_aligned_alloc()"
@@ -104,12 +124,12 @@ tflite_consumer:
     - "Model CRC32 verification on every model load"
     - "Operator registration via X-Macro pattern in tflm_operators.h"
     - "MAX_OPERATORS configurable (default 30, override -DMAX_OPERATORS=N)"
-    - "ALL TFLite headers guarded by #ifdef USE_TFLITE_MICRO_HELPER"
+    - "ALL TFLite headers guarded by #ifdef USE_TFLITE_MICRO_HELPER (runtime emits it always)"
     - "Model dimensions from TfLiteTensor::dims at runtime --- NEVER hardcode"
     - "process_output() handles BOTH const float* and TfLiteTensor* overloads"
     - "Grayscale optimization only when dims->data[3] == 1"
     - "__init__.py pins esp-tflite-micro + esp-nn versions + build flags"
-    - "Debug logging guarded by #ifdef DEBUG_TFLITE_MICRO_HELPER"
+    - "Debug logging guarded by #ifdef DEBUG_TFLITE_MICRO_HELPER; debug API guarded by #ifdef USE_TFLITE_MODEL_DEBUG (both emitted by the components, NOT by a model's debug: flag)"
     - "Confidence scores exposed to Home Assistant"
   warnings:
     - "PSRAM path does NOT fall back to SRAM"
@@ -376,6 +396,8 @@ testing:
     - "common.yaml holds component config only --- no top-level esphome:/esp32: blocks"
     - "Test minimal + full-feature configs"
     - "Test with and without optional dependencies"
+    - "Split TFLite fixtures: model declared ONCE in a tflite_micro_runtime: entry, referenced by ID from meter_reader_tflite: model: <runtime_id>"
+    - "Split TFLite fixtures: load the 9 split components (copies of PRs #21282..#21287, #23037, #23455 and #23267 = #21288 core + results layer, listed in components/VENDORED.md) and the project components from ../../../components (type: local)"
   lint_runner:
     command: "python script/run_lint.py"
     modes:

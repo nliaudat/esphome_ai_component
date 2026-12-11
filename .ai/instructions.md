@@ -4,7 +4,7 @@
 **Primary Goal:** Run TensorFlow Lite Micro models and computer vision algorithms on ESP32 devices within the ESPHome ecosystem
 **License:** Apache 2.0 OR MIT (dual license)
 **Target Boards:** ESP32, ESP32-S2, ESP32-S3 (optimized), ESP32-C3, ESP8266 (limited)
-**ESPHome Version:** 2026.1.0+ (C++20, ESP-IDF 5.5.2)
+**ESPHome Version:** 2026.12.0+ (C++20, ESP-IDF 6.1.1)
 
 **⚠️ When this file changes, `.ai/instructions.yaml` MUST be regenerated.**
 The YAML file is the token-optimized machine-readable derivative used by `.clinerules/` and `.greptile/`.
@@ -69,28 +69,37 @@ Generic C++ advice is OVERRIDDEN by the rules below.
 ```
 esphome_ai_component/
 ├── meter_reader_tflite/          # AI PRIMARY - Digit recognition with TFLite
-│   ├── DEPENDS ON: tflite_micro_helper, esp32_camera_utils
+│   ├── DEPENDS ON: tflite_micro_runtime, esp32_camera_utils
 │   └── OPTIONAL: value_validator, flash_light_controller, data_collector
 │
-├── ssocr_reader/                 # NO AI - Seven-segment OCR (alpha)
+├── ssocr_reader_runner/          # NO AI - Seven-segment OCR on camera_decoder + seven_segment_ocr
+│   ├── DEPENDS ON: camera_decoder, seven_segment_ocr
+│   └── OPTIONAL: value_validator, flash_light_controller
+│
+├── ssocr_reader_legacy/          # NO AI - Seven-segment OCR (self-contained, superseded)
 │   ├── DEPENDS ON: esp32_camera_utils
 │   └── OPTIONAL: value_validator
 │
-├── analog_reader/                # NO AI - Analog dial/gauge (alpha)
+├── analog_gauge_reader_runner/          # NO AI - Analog dial/gauge on camera_decoder + gauge_needle_detector
+│   ├── DEPENDS ON: camera_decoder, gauge_needle_detector
+│   └── OPTIONAL: value_validator, flash_light_controller
+│
+├── analog_gauge_reader_legacy/      # NO AI - Analog dial/gauge (self-contained, superseded)
 │   ├── DEPENDS ON: esp32_camera_utils
 │   └── OPTIONAL: value_validator
 │
 ├── value_validator/              # SHARED - Reading validation engine
-│   ├── USED BY: meter_reader_tflite, ssocr_reader, analog_reader
+│   ├── USED BY: meter_reader_tflite, ssocr_reader_runner, ssocr_reader_legacy, analog_gauge_reader_runner, analog_gauge_reader_legacy
 │   └── DEPENDS ON: None (standalone)
 │
 ├── esp32_camera_utils/           # SHARED - Image processing core
 │   ├── USED BY: All reader components
 │   └── DEPENDS ON: esp32_camera component
 │
-├── tflite_micro_helper/         # SHARED - TFLite runtime wrapper
+├── tflite_micro_runtime/         # SHARED - TFLite runtime wrapper (split series)
 │   ├── USED BY: meter_reader_tflite ONLY
-│   └── DEPENDS ON: tensorflow/lite/micro (ESPHome component)
+│   ├── DEPENDS ON: tflite_model_loader, tflite_model_debug (auto-loaded sub-components)
+│   └── SOURCE: external component, fetched from esphome PRs #21282-#21287, #23037, #23267
 │
 ├── flash_light_controller/      # SHARED - Illumination timing
 │   ├── USED BY: meter_reader_tflite
@@ -117,11 +126,13 @@ esphome_ai_component/
 - `meter_reader_tflite`: **Active** (v2.0+)
 - `value_validator`: **Active**
 - `esp32_camera_utils`: **Active**
-- `tflite_micro_helper`: **Active**
+- `tflite_micro_runtime`: **Active** (external component series). The monolithic `tflite_micro_helper` was removed: image models use the runtime, and `micro_wake_word` is the upstream self-contained component.
 - `flash_light_controller`: **Active**
 - `data_collector`: **Active**
-- `ssocr_reader`: **Alpha**
-- `analog_reader`: **Alpha**
+- `ssocr_reader_runner`: **Alpha** (uses the upstream `camera_decoder` + `seven_segment_ocr`)
+- `ssocr_reader_legacy`: **Legacy** (superseded by the runner)
+- `analog_gauge_reader_runner`: **Alpha** (uses the upstream `camera_decoder` + `gauge_needle_detector`)
+- `analog_gauge_reader_legacy`: **Legacy** (superseded by the runner)
 - `legacy_meter_reader_tflite`: **Frozen**
 
 ---
@@ -160,7 +171,9 @@ Component rules are categorized by **role** --- the functionality a component pr
 
 ### 3.2 TFLite Consumer Rules
 
-**Applies to any component that** includes `tensorflow/lite/*` headers, depends on `tflite_micro_helper`, or uses `TfLiteTensor`/`MicroInterpreter`.
+**Applies to any component that** includes `tensorflow/lite/*` headers, depends on `tflite_micro_runtime`, or uses `TfLiteTensor`/`MicroInterpreter`.
+
+**Model configuration (split-component rule):** a model is declared ONCE in a `tflite_micro_runtime:` YAML entry (`model:`, `tensor_arena_size:`, `debug:`), and consumers reference that entry by ID (`model: <runtime_id>`). Consumers MUST NOT emit model codegen (`set_model()`, `set_tensor_arena_size()`, `RawExpression` paths) — the runtime owns loading; consumers only hold a `tflite_micro_runtime::TFLiteMicroHelper*` and call `load_model()` / `run_inference()`.
 
 **✅ REQUIRED:**
 - **Tensor arena** MUST be user-configurable (YAML or codegen), with reasonable defaults per target: 512KB (ESP32), 768KB (ESP32-S3)
@@ -169,12 +182,12 @@ Component rules are categorized by **role** --- the functionality a component pr
 - **Model CRC32 verification** --- MUST call `verify_model_crc()` on every model load to detect corruption.
 - **Operator registration** MUST use the X-Macro pattern in `tflm_operators.h` via `OpResolverManager::RegisterOps()` (not hand-written resolver code)
 - **`MAX_OPERATORS`** MUST be build-time configurable (default 30, override via `-DMAX_OPERATORS=N`)
-- **`USE_TFLITE_MICRO_HELPER` guard** --- ALL TFLite headers and source files MUST be wrapped in `#ifdef USE_TFLITE_MICRO_HELPER`
+- **`USE_TFLITE_MICRO_HELPER` guard** --- ALL TFLite headers and source files MUST be wrapped in `#ifdef USE_TFLITE_MICRO_HELPER` (the runtime emits this define for every build)
 - **Model dimension derivation** --- dimensions MUST come from `TfLiteTensor::dims` at runtime. NEVER hardcode model input dimensions.
 - **Output processing** --- `process_output()` must handle BOTH `const float*` and `TfLiteTensor*` overloads, supporting quantized (uint8/int8 dequantization) and float model types
 - **Support BOTH RGB and GRAYSCALE input models** --- grayscale pipeline optimization (bypass JPEG decode + RGB->Gray) MUST only activate when the model has 1-channel input (`TfLiteTensor::dims->data[3] == 1`). RGB models MUST be unaffected.
 - **ESP-IDF dependency pinning** --- `__init__.py` SHALL pin `esp-tflite-micro` and `esp-nn` versions, and set required build flags (`-DTF_LITE_STATIC_MEMORY`, `-DTF_LITE_DISABLE_X86_NEON`, `-DESP_NN`, `-DOPTIMIZED_KERNEL=esp_nn`)
-- **Debug gating** --- ALL debug logging and diagnostic methods MUST be guarded by `#ifdef DEBUG_TFLITE_MICRO_HELPER` (set by YAML `debug: true` -> `cg.add_define()`)
+- **Debug gating** --- debug logging of the runtime is gated by `#ifdef DEBUG_TFLITE_MICRO_HELPER` (emitted by the runtime for every build); API-level debug members (tensor inspection, quantization analysis) are gated by `#ifdef USE_TFLITE_MODEL_DEBUG` (emitted by `tflite_model_debug`). A model's YAML `debug: true` only calls `set_debug()` at runtime --- it does NOT create either define.
 - **MUST expose confidence scores** to Home Assistant when performing AI inference
 
 **⚠️ WARNING:**
@@ -832,6 +845,16 @@ enables the grouped test runner to merge common configs.
 - Test compiles for both ESP32 and ESP32-S3
 - Test both minimal and full-feature configurations
 - Test with and without optional dependencies
+
+**Split TFLite components in fixtures (as of the split-series migration):**
+- `common.yaml` declares the model ONCE in a `tflite_micro_runtime:` entry and
+  `meter_reader_tflite: model: <runtime_id>` references it by ID.
+- The nine split components are copies of their ESPHome PR heads in
+  `components/` (see `components/VENDORED.md`; `tflite_micro_runtime` comes from
+  `#23267`, the `#21288` core plus its results layer). Fixtures load them, like
+  the project components, from `../../../components` (`type: local`).
+- Only `esp32_camera_window` (`#22768`) and `micro_wake_word` (`#23387`) still
+  fetch PR heads.
 
 **Run tests:**
 ```bash

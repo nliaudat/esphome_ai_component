@@ -7,14 +7,13 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0%20OR%20MIT-blue)](https://github.com/nliaudat/esphome_ai_component)
 
 > [!IMPORTANT]
-> ** There will be no more changes or PR accepted for main branch. The next `next` branch is a major refactoring and will be published into esphome
-> **The `next` branch needs ESPHome 2026.12.0-dev (or newer).** It is built and tested on that dev release (`pip install --pre esphome`, or ESPHome built from `dev`). The 2026.11.0 release is not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
+> **This version needs ESPHome 2026.12.0 (or newer).** It is tested on 2026.12.0b3 (`pip install --pre esphome` until 2026.12.0 is released). The 2026.11 releases are not enough: `camera_image` fails there because [esphome#22334](https://github.com/esphome/esphome/pull/22334) is missing. See [Installation](#1-installation).
 
 ## 🚀 Overview
 
 This project provides a robust, modular framework for running TensorFlow Lite Micro models on ESP32 devices within the ESPHome ecosystem. While originally designed for analog/digital meter reading, it is suitable for various computer vision tasks.
 
-**New in v2.0:** The project has been refactored into modular components for better maintainability and reusability.
+**New in v2.0:** The project has been refactored into modular components for better maintainability and reusability, and the components are committed to ESPHome (see the upstream PRs [#21282–#21288, #23037 and #23267](https://github.com/esphome/esphome/pulls?q=is%3Apr+author%3Anliaudat)).
 
 ### 🎯 Core Value Proposition
 **"Turn any ESP32 Camera into a privacy-first, offline AI Meter Reader for ESPHome."**
@@ -27,7 +26,7 @@ Unlike other solutions that are standalone firmwares, this is a **native ESPHome
 ### 🚀 Reusable AI Core & Technical Excellence
 Beyond just a meter reader, this project provides a robust foundation for **any** ESP32 AI project:
 
-*   **`tflite_micro_helper`**: A standalone, reusable TFLite Micro model loader supporting **image** (single-shot) and **audio** (streaming) model types, with local/remote model fetching, CRC32 verification, and auto-detection from `.txt` reports. Used by `meter_reader_tflite` and `micro_wake_word`.
+*   **`tflite_micro_runtime`**: A standalone, reusable TFLite Micro runtime supporting **image** (single-shot) and **audio** (streaming) model types, with local/remote model fetching, CRC32 verification, and configuration read from the model itself. `meter_reader_tflite` references a runtime entry by ID; the loader/debug/op/memory/output building blocks are auto-loaded.
 *   **Memory Safe & Optimized**: Written in modern **Safe C++**. We use `std::span`, zero-copy buffers, and `esp-nn` hardware acceleration to squeeze every drop of performance while preventing crashes and memory leaks.
 *   **Production Ready**: Designed for 24/7 operation with robust error handling and watchdog protections.
 
@@ -40,18 +39,75 @@ The repository allows you to use specific components based on your needs:
 | Component | Description |
 |-----------|-------------|
 | **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. |
-| **[ssocr_reader](./components/ssocr_reader)** | (Alpha dev !) Seven-segment OCR reader using SSOCR algorithm. Reads digital displays without AI models. |
-| **[analog_reader](./components/analog_reader)** | (Alpha dev!) Analog dial/gauge reader using radial intensity sum algorithm. Reads pointer positions without AI. |
+| **[ssocr_reader_runner](./components/ssocr_reader_runner)** | Seven-segment OCR reader on the upstream `camera_decoder` + `seven_segment_ocr`, with `value_validator` and `flash_light_controller` support. Reads digital displays without AI. |
+| **[ssocr_reader_legacy](./components/ssocr_reader_legacy)** | The original self-contained SSOCR reader (bundled algorithm and `esp32_camera_utils` decoding). Kept for existing configurations. |
+| **[analog_gauge_reader_runner](./components/analog_gauge_reader_runner)** | Analog dial/gauge reader on the upstream `camera_decoder` + `gauge_needle_detector`, with `value_validator` and `flash_light_controller` support. Reads pointer positions without AI. |
+| **[analog_gauge_reader_legacy](./components/analog_gauge_reader_legacy)** | The original self-contained reader (bundled algorithms and `esp32_camera_utils` decoding). Kept for existing configurations. |
 
 ### Supporting Components
 
 | Component | Description |
 |-----------|-------------|
-| **[value_validator](./components/value_validator)** | Robust validation engine for meter readings. Eliminates outliers, tracks history, prevents impossible value jumps, and supports dial-aware digit correction when combined with `analog_reader`. Outputs float values when analog_reader is active. Publishes a separate `validated_value_sensor` (only on accept) while the raw value_sensor always shows raw digits. |
-| **[esp32_camera_utils](./components/esp32_camera_utils)** | Powerful image processing utilities. Handles cropping, scaling, rotation (JPEG/Raw), and format conversion using `esp_new_jpeg` library. |
-| **[tflite_micro_helper](./components/tflite_micro_helper)** | Self-contained TFLite Micro model loader and runtime wrapper. Supports **image** and **audio** model types, model source resolution (local, `github://`, `http(s)://`), CRC32 verification, auto-detection from `.txt` reports, and ESP-NN hardware acceleration. Required by `meter_reader_tflite` and `micro_wake_word`. |
+| **[value_validator](./components/value_validator)** | Robust validation engine for meter readings. Eliminates outliers, tracks history, prevents impossible value jumps, and supports dial-aware digit correction when combined with `analog_gauge_reader_runner` (or the legacy reader). Outputs float values when either reader is active. Publishes a separate `validated_value_sensor` (only on accept) while the raw value_sensor always shows raw digits. |
+| **[esp32_camera_utils](./components/esp32_camera_utils)** | Image processing helper, loaded by `meter_reader_tflite` itself: no `esp32_camera_utils:` block is needed. Powerful image processing utilities. Handles cropping, scaling, rotation (JPEG/Raw), and format conversion using `esp_new_jpeg` library. |
+| **`tflite_micro_runtime`** | TFLite Micro runtime for **image** and **audio** models: tensor arena, op resolver, interpreter, input preprocessing and output post-processing. Declare one entry per model and reference it by ID. Fetched as an external component (see [Installation](#1-installation)). |
+| **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), and verifies it (CRC32); the debug helper adds the optional model debug sensors/text. |
+| **`tflite_model_source`** / **`tflite_model_io`** / **`tflite_op_processor`** / **`tflite_memory_handler`** / **`tflite_output_processor`** | Auto-loaded building blocks of the runtime (source resolution, model file reading, operator registration/ESP-NN kernels, arena sizing, output decoding). |
+| **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
+| **[camera](./components/camera)** | Copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)). See [camera_layer_next](./docs/camera_layer_next.rst). |
+
+### ESPHome Components (upstream pull requests)
+
+These components are submitted to [ESPHome](https://github.com/esphome/esphome). Until their pull requests are merged, this repository ships a copy of each one in [`components/`](./components), taken from the pull request head listed in [components/VENDORED.md](./components/VENDORED.md), so they load from the same `source` as the project components (see [Installation](#1-installation)). Where two pull requests are listed, the second builds on the first. The components marked *not included* are not copied; load them with `source: github://pr#<number>` if you need them.
+
+#### Camera
+
+| Component | Pull request | Description |
+|---|---|---|
+| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | JPEG decoder shared by camera consumers |
+| `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | Camera frames as an `image` for displays |
+| `esp32_camera` | [#22768](https://github.com/esphome/esphome/pull/22768) | Change: warns when a window extends past the resolution (*not included*) |
+
+#### Readers without AI
+
+| Component | Pull request | Description |
+|---|---|---|
+| `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | Needle angle detection for analog dials |
+| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | Reads analog dials from camera frames |
+| `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | Seven-segment digit recognition |
+| `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | Reads seven-segment displays from camera frames |
+
+#### TFLite runtime
+
+| Component | Pull request | Description |
+|---|---|---|
+| `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | Model source resolution |
+| `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | Operator table and resolver |
+| `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | PSRAM-aware tensor arena allocator |
+| `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | Output post-processing |
+| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | Model loader and CRC32 verification |
+| `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | Debug logging for models |
+| `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | Model file reader |
+| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | Lock shared by every model invocation |
+| `tflite_micro_runtime` | [#21288](https://github.com/esphome/esphome/pull/21288), [#23267](https://github.com/esphome/esphome/pull/23267) | Runtime core, then results and `on_result` |
+
+#### TFLite model kinds
+
+| Component | Pull request | Description |
+|---|---|---|
+| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | Image classification |
+| `tflite_detection` | [#23110](https://github.com/esphome/esphome/pull/23110), [#23385](https://github.com/esphome/esphome/pull/23385) | Object detection; raw YOLOv5 and YOLOv8 outputs (#23385 *not included*) |
+| `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | Pixel segmentation |
+| `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | Keypoints |
+| `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | Feature vectors |
+| `tflite_text` | [#23114](https://github.com/esphome/esphome/pull/23114), [#23386](https://github.com/esphome/esphome/pull/23386) | Text; on-device WordPiece tokenizer |
+| `tflite_audio` | [#23115](https://github.com/esphome/esphome/pull/23115), [#23647](https://github.com/esphome/esphome/pull/23647) | Streaming audio; manifest tuning values (#23647 *not included*) |
+| `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
+| `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
+| `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
+| `micro_wake_word` | [#23387](https://github.com/esphome/esphome/pull/23387), [#23454](https://github.com/esphome/esphome/pull/23454) | Changes: multi-class and non-streaming audio models; shared invoke lock (*not included*) |
 
 ### Legacy
 
@@ -71,38 +127,28 @@ esphome compile config.yaml
 
 ### 1. Installation
 
+> **ESPHome version: 2026.12.0 or newer** (the `esphome_min_version` in the configs; tested on 2026.12.0b3). `camera_image` ([#22766](https://github.com/esphome/esphome/pull/22766)) needs [esphome#22334](https://github.com/esphome/esphome/pull/22334) (`cg.static_buffer(psram=...)`), which is not in the 2026.11 releases: there it fails with `TypeError: static_buffer() got an unexpected keyword argument 'psram'`.
+
 ***A detailed procedure for setting up is available in [wiki/setup page](https://github.com/nliaudat/esphome_ai_component/wiki/Setup)***
 
-Add the components to your ESPHome configuration:
+Add the repository to your ESPHome configuration:
 
 ```yaml
 external_components:
-  - source:
-      type: git
-      url: https://github.com/nliaudat/esphome_ai_component
-      ref: main
-    components:
-      # Choose the reader type you need:
-      - meter_reader_tflite   # AI-powered digit recognition
-      # - ssocr_reader        # Seven-segment OCR (no AI)
-      # - analog_reader       # Analog gauge/dial reader (no AI)
-
-      # Supporting components:
-      - value_validator       # Validation engine (recommended)
-      - tflite_micro_helper   # Required for meter_reader_tflite
-      - esp32_camera_utils    # Image processing utilities
-      - flash_light_controller
-      - data_collector        # Optional: For collecting training data
+  - source: github://nliaudat/esphome_ai_component
 ```
+
+That is all: no component list is needed. ESPHome only compiles the components your configuration uses, and each one loads what it needs (`meter_reader_tflite` brings `esp32_camera_utils`; `tflite_micro_runtime` brings the whole TFLite stack). The repository also ships copies of the components submitted to ESPHome (see [components/VENDORED.md](./components/VENDORED.md)); their copies of `camera` and `camera_encoder` replace ESPHome's built-in ones, which ESPHome reports as "External components are overriding built-in components".
 
 ### 2. Basic Configuration
 
 #### Option A: AI-Powered Meter Reader (TFLite)
 
-Model configuration is now handled by the dedicated **`tflite_micro_helper`** component — define the model there and reference it by ID:
+Model configuration is handled by the dedicated **`tflite_micro_runtime`** component — declare the model once there and reference it by ID:
 
 ```yaml
 esp32_camera:
+  id: my_camera
   name: "My Camera"
   resolution: 640x480
   pixel_format: JPEG
@@ -112,16 +158,21 @@ value_validator:
   allow_negative_rates: false
   max_absolute_diff: 300
 
-# 1. Define the model (auto-detected from .txt report)
-tflite_micro_helper:
-  - id: my_digit_model
-    model_type: image
-    model: "digit_recognizer.tflite"
+# 1. Declare the model (input shape, arena size, ... read from the model)
+tflite_micro_runtime:
+  id: my_digit_model
+  model: "models/digit_recognizer.tflite"   # local path, github://... or http(s)://...
+  # compressed: true   # zlib in flash, inflated into RAM while loaded
+  # Or read the model from an SD card instead of flash (see the note below):
+  # model:
+  #   type: filesystem
+  #   path: /sdcard/models/digit_recognizer.tflite   # where the device reads it
+  #   file: models/digit_recognizer.tflite           # the same file on the build machine
 
-# 2. Reference the model by ID from consumer component
+# 2. Reference the model by ID from the consumer component
 meter_reader_tflite:
   id: my_meter_reader
-  model: my_digit_model          # ← ID reference
+  model: my_digit_model          # ← ID reference to the tflite_micro_runtime entry
   camera_id: my_camera
   validator: my_validator
   update_interval: 60s
@@ -129,48 +180,79 @@ meter_reader_tflite:
   # Optional: Link to other components
   flash_light_controller: my_flash_controller
   crop_zones_global: my_crop_zones
-
-  # Image Rotation (Dev)
-  rotation: "90" # Options: "0", "90", "180", "270"
 ```
 
-> **Note:** The legacy `model: "file.tflite"` syntax inside `meter_reader_tflite` still works for backward compatibility, but prints a deprecation warning. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is the `rotation` option of `meter_reader_tflite`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+
+> **Model storage:** by default the model is stored in flash. `compressed: true` stores it as a zlib stream and inflates it into RAM while loaded. A `type: filesystem` model is read from a mounted SD card (`sd_mmc_card` from [n-serrette/esphome_sd_card](https://github.com/n-serrette/esphome_sd_card), mounted at `/sdcard`); the firmware keeps only its path, size and CRC32, and a missing or different file fails to load. The two options cannot be combined. See [Compressed models](./components/meter_reader_tflite/README.md#compressed-models) and [Model on an SD card](./components/meter_reader_tflite/README.md#model-on-an-sd-card).
 
 #### Option B: Seven-Segment OCR Reader (No AI)
 
+The two `*_runner` readers use the camera components submitted to ESPHome, which this repository ships until they are merged:
+
 ```yaml
+external_components:
+  - source: github://nliaudat/esphome_ai_component
+
+camera_decoder:
+  id: my_decoder
+  output_type: GRAYSCALE
+
 value_validator:
   id: my_validator
   allow_negative_rates: false
   max_absolute_diff: 50
 
-ssocr_reader:
+ssocr_reader_runner:
   id: my_ssocr
   camera_id: my_camera
+  decoder_id: my_decoder
   validator: my_validator
   update_interval: 60s
   threshold_level: 128
-  digit_count: 8
+  digit_count: 6          # 1 to 7
+  crop_x: 100             # the crop must contain the digits only
+  crop_y: 200
+  crop_w: 300
+  crop_h: 80
+  value:
+    name: "Meter reading"
 ```
 
 #### Option C: Analog Gauge Reader (No AI)
 
 ```yaml
+external_components:
+  - source: github://nliaudat/esphome_ai_component
+
+camera_decoder:
+  id: my_decoder
+  output_type: GRAYSCALE   # RGB888 is required for colour dials
+
 value_validator:
   id: my_validator
   allow_negative_rates: true  # Analog gauges can go both ways
   max_rate_change: 0.25
 
-analog_reader:
+analog_gauge_reader_runner:
   id: my_analog
   camera_id: my_camera
+  decoder_id: my_decoder
   validator: my_validator
   update_interval: 60s
+  value_sensor:
+    name: "Gauge total"
   dials:
-    - min_value: 0
-      max_value: 100
-      radius_min: 20
-      radius_max: 80
+    - id: dial_1
+      crop_x: 0
+      crop_y: 0
+      crop_w: 64
+      crop_h: 64
+      min_value: 0
+      max_value: 10
+      min_angle: 0
+      max_angle: 360
+```
 
 #### Option D: Data Collector (Active Learning)
 
@@ -193,10 +275,8 @@ meter_reader_tflite:
   collect_min_digit_confidence: 0.80
 ```
 
-```
-
 > [!NOTE]
-> **Rotation behavior**: The `rotation` setting only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
+> **Rotation behavior**: The `rotation` option of `meter_reader_tflite` only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
 
 ### 3. Runtime Configuration (Home Assistant)
 
@@ -210,6 +290,19 @@ Most parameters are now exposed to Home Assistant for real-time adjustment witho
 These entities normally appear under the device in Home Assistant.
 
 
+## 🧪 Test Configurations
+
+The configurations at the repository root exercise the components together. The upstream components they load come from open PRs, so they follow those branches.
+
+| Configuration | What it tests |
+|---|---|
+| [config.yaml](./config.yaml) | `meter_reader_tflite` decoding through `camera_decoder` ([#22767](https://github.com/esphome/esphome/pull/22767)), with `tflite_camera` ([#23211](https://github.com/esphome/esphome/pull/23211)) running beside it. Needs `datacollector_api_key` in `secrets.yaml`. |
+| [config_analog_gauge_reader_test.yaml](./config_analog_gauge_reader_test.yaml) | `meter_reader_tflite` and the upstream `analog_gauge_reader` ([#22989](https://github.com/esphome/esphome/pull/22989)) |
+| [config_ssocr_test.yaml](./config_ssocr_test.yaml) | The upstream `ssocr_reader` ([#23000](https://github.com/esphome/esphome/pull/23000)) |
+| [config_audio_test.yaml](./config_audio_test.yaml) | Audio: wake word detection with `tflite_audio` ([#23115](https://github.com/esphome/esphome/pull/23115)) |
+
+The upstream readers do not take `value_validator` or `flash_light_controller`; use the `*_runner` readers when you need them.
+
 ## ✨ Key Features
 
 - **🤖 TensorFlow Lite Micro**: Full TFLite Micro runtime support (with operators detection and auto loading)
@@ -219,7 +312,7 @@ These entities normally appear under the device in Home Assistant.
 - **🎯 Multi-Zone Processing**: Process multiple regions of interest
 - **🔧 Flexible Configuration**: Support for various model types and input formats
 - **🐛 Advanced Debugging**: Real-time image analysis and model output inspection
-- **🔄 Image Rotation (Dev)**: Full support for 0°, 90°, 180°, 270° rotation on both JPEG and Raw formats (via `esp32_camera_utils`).
+- **🔄 Image Rotation**: 0°/90°/180°/270° (hardware-optimized) and arbitrary float angles on both JPEG and Raw formats (via `esp32_camera_utils`).
 
 ## 🎯 Use Cases
 
@@ -240,13 +333,12 @@ These entities normally appear under the device in Home Assistant.
 
 **❌ Model loading fails**
 - **Cause**: Tensor arena size is too small.
-- **Solution**: Increase `tensor_arena_size` in the `tflite_micro_helper` config (auto-detected from `.txt` report by default).
+- **Solution**: Increase `tensor_arena_size` on the `tflite_micro_runtime` entry (estimated from the model by default).
 ```yaml
-tflite_micro_helper:
-  - id: my_digit_model
-    model_type: image
-    model: "digit_recognizer.tflite"
-    tensor_arena_size: "768KB"
+tflite_micro_runtime:
+  id: my_digit_model
+  model: "models/digit_recognizer.tflite"
+  tensor_arena_size: "768KB"
 ```
 
 **❌ Poor inference results**
@@ -259,7 +351,7 @@ meter_reader_tflite:
 
 **❌ Every image produces the same reading (e.g. `88888` or `00000`)**
 - **Cause**: The ESP-NN optimized kernels shipped with `esp-nn` < 1.4.0 had correctness bugs on ESP32-S3 (3x3 conv im2col, depthwise conv, fully-connected, MEAN, softmax), which made some quantized uint8 digit models return a constant class ([issue #196](https://github.com/nliaudat/esphome_ai_component/issues/196)).
-- **Fixed**: the component now pins `espressif/esp-tflite-micro` v1.4.1 + `espressif/esp-nn` v1.4.2, and the S3 board files no longer force the ANSI C kernels. Update the component and rebuild (the sdkconfig is regenerated automatically).
+- **Fixed**: the TFLite runtime now pins `espressif/esp-tflite-micro` v1.4.1 + `espressif/esp-nn` v1.5.0 (upstream `micro_wake_word` pins the same), and the S3 board files no longer force the ANSI C kernels. Update the component and rebuild (the sdkconfig is regenerated automatically).
 - **Fallback**: if you pin an older esp-nn yourself (or want a bit-exact reference run), force the ANSI C kernels — slower, but unaffected by the S3 asm bugs:
 ```yaml
 esp32:
@@ -273,9 +365,9 @@ esp32:
 - **Cause**: Low memory or bandwidth issues.
 - **Solution**: Lower resolution or framerate in `esp32_camera`.
 
-**❌ `invalid frame` errors, or black / truncated images with `camera_window`**
-- **Cause**: The JPEG frame buffer is sized from `esp32_camera.resolution`, so a `camera_window` larger than the configured resolution cannot fit in a single frame.
-- **Solution**: Set `resolution` at least as large as the window (e.g. for a `832x624` window):
+**❌ `invalid frame` errors, or black / truncated images with a camera window**
+- **Cause**: The camera window is measured in `esp32_camera.resolution` pixels and is clamped to the frame, so a window larger than the configured resolution does not crop the way it is written.
+- **Solution**: Raise `resolution` so the window fits (e.g. for a `832x624` window), or set `resolution` to the full sensor frame when you want window numbers to keep meaning sensor pixels:
 ```yaml
 esp32_camera:
   resolution: 1024x768
@@ -283,10 +375,12 @@ esp32_camera:
 
 ### Performance Tips
 1. **Use quantized models** (int8) for better performance
-2. **ESP-NN kernels**: the optimized kernels are enabled by default and are correct with the pinned `esp-nn` v1.4.2; the ANSI C kernels are only a debugging fallback (see Troubleshooting)
+2. **ESP-NN kernels**: the optimized kernels are enabled by default and are correct with the pinned `esp-nn` v1.5.0 (`tflite_micro_runtime` and `micro_wake_word`); the ANSI C kernels are only a debugging fallback (see Troubleshooting)
 3. **Use appropriate tensor_arena_size** (already calculated per model)
 
 ## 🔄 Backward Compatibility
+
+**Migrating an old configuration:** open [tools/migrate_config.html](./tools/migrate_config.html) in a browser (it runs offline), paste your YAML and press Convert. [docs/migration.rst](./docs/migration.rst) lists every change.
 
 If you need to use the old version, specify the legacy component:
 
@@ -307,25 +401,6 @@ New optimized models are available for digit recognition that significantly impr
 *   **Performance**: Capable of full image processing and 8-digit inference in **less than 60 ms** [esp32-S3] (1150 ms for legacy esp32) on v3 model.
 
 These models are recommended for faster response times and lower power consumption.
-
-## 🆘 Call for Contributors
-
-**This project needs your help!**
-
-This component has grown to **over 20,000 lines of C++ code**, implementing complex features like Neural Network inference (`tflite-micro`), Image Processing, and native ESPHome integration.
-
-> [!NOTE]
-> **AI-Assisted Development**: While the legacy version was manually written, this new modular version (v2.0) leverages AI assistance to achieve advanced features like **dual-core optimizations**, **complex memory management**, and **leak prevention** that were beyond my initial ESPHome knowledge. While the results are excellent and performance is high, this approach has introduced complexity that needs human review.
-
-It was a significant effort to develop, and maintaining it alone is becoming increasingly difficult. I cannot respond to every discussion, issue, or feature request on my own.
-
-**We are looking for:**
-*   **C++ Developers**: optimization, bug fixes, and new features. To **review the code** and refine the AI-generated portions.
-*   **Power Users**: to help answer questions in discussions and test new releases.
-*   **Documentation Writers**: to help keep the wiki and guides up to date.
-*   **Promoters**: I don't use social media (personal choice to keep my life quiet), so I rely on you to talk about this project!
-
-If you love this project and want to see it thrive, please consider contributing!
 
 ## 📄 License
 

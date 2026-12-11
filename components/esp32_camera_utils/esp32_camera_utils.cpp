@@ -9,25 +9,60 @@ namespace esp32_camera_utils {
 static const char *const TAG = "esp32_camera_utils";
 
 void Esp32CameraUtils::setup() {
-  if (this->has_config_) {
-    ESP_LOGI(TAG, "Setting up camera window: offset=%d,%d size=%dx%d", this->offset_x_, this->offset_y_, this->width_,
-             this->height_);
-    if (this->camera_) {
-      // Attempt to set the window. If camera is not ready, this might fail or be skipped.
-      // Component setup priority should normally ensure camera is initialized first.
-      bool success = this->window_control_.set_window_with_reset(
-          this->camera_,
-          CameraWindowControl::WindowConfig{this->offset_x_, this->offset_y_, this->width_, this->height_, true});
+  if (!this->has_config_)
+    return;
 
-      if (success) {
-        ESP_LOGI(TAG, "Camera window configured successfully");
-      } else {
-        ESP_LOGE(TAG, "Failed to configure camera window");
-      }
-    } else {
-      ESP_LOGW(TAG, "Camera instance not available, skipping window configuration");
-    }
+  // The window is applied by esp32_camera itself (set_initial_window during its
+  // setup), so this component only keeps the offsets for process_zone().
+  ESP_LOGI(TAG, "Camera window: offset=%d,%d size=%dx%d", this->offset_x_, this->offset_y_, this->width_,
+           this->height_);
+  if (this->camera_ == nullptr) {
+    ESP_LOGW(TAG, "Camera instance not available, window will not be applied");
   }
+}
+
+void Esp32CameraUtils::loop() {
+  if (!this->has_config_ || this->window_reported_ || this->camera_ == nullptr)
+    return;
+
+  // Every component has run setup() before the first loop(), so the frame the
+  // window is measured against is known here (not in setup()).
+  this->window_reported_ = true;
+  this->report_window_frame_();
+}
+
+std::pair<int, int> Esp32CameraUtils::published_frame_size(int frame_width, int frame_height) const {
+  if (!this->has_config_ || this->camera_ == nullptr)
+    return this->window_control_.frame_size(frame_width, frame_height);
+  const CameraWindowControl::WindowConfig window{this->offset_x_, this->offset_y_, this->width_, this->height_, true};
+  return this->window_control_.update_dimensions_after_window(this->camera_, window, frame_width, frame_height);
+}
+
+void Esp32CameraUtils::report_window_frame_() {
+  this->warn_if_window_clamped_(this->offset_x_, this->offset_y_, this->width_, this->height_);
+
+  const CameraWindowControl::WindowConfig window{this->offset_x_, this->offset_y_, this->width_, this->height_, true};
+  const std::pair<int, int> frame = this->window_control_.frame_size(this->camera_width_, this->camera_height_);
+  const std::pair<int, int> published = this->window_control_.update_dimensions_after_window(
+      this->camera_, window, this->camera_width_, this->camera_height_);
+  ESP_LOGI(TAG, "Camera window %d,%d %dx%d in the %dx%d frame publishes %dx%d images", window.offset_x, window.offset_y,
+           window.width, window.height, frame.first, frame.second, published.first, published.second);
+}
+
+void Esp32CameraUtils::warn_if_window_clamped_(int offset_x, int offset_y, int width, int height) {
+  const CameraWindowControl::WindowConfig window{offset_x, offset_y, width, height, true};
+  const std::pair<int, int> frame = this->window_control_.frame_size(this->camera_width_, this->camera_height_);
+  // An unknown frame size cannot be checked against.
+  if (frame.first <= 0 || frame.second <= 0)
+    return;
+  if (CameraWindowControl::window_fits_frame(window, frame.first, frame.second))
+    return;
+
+  ESP_LOGW(TAG,
+           "Camera window %d,%d %dx%d does not fit the %dx%d frame the camera reads out; the camera clamps it, "
+           "which moves the crop. Set esp32_camera.resolution to at least %dx%d (the full sensor frame keeps "
+           "window coordinates in sensor pixels).",
+           offset_x, offset_y, width, height, frame.first, frame.second, offset_x + width, offset_y + height);
 }
 
 void Esp32CameraUtils::dump_config() {
@@ -44,16 +79,24 @@ bool Esp32CameraUtils::set_camera_window(int offset_x, int offset_y, int width, 
   bool success = this->window_control_.set_window(this->camera_, offset_x, offset_y, width, height);
 
   if (success) {
-    this->camera_width_ = width;
-    this->camera_height_ = height;
+    // The window is measured in `resolution` pixels; the camera clamps a larger one.
+    this->warn_if_window_clamped_(offset_x, offset_y, width, height);
+
+    // The published frame size depends on the sensor: the OV2640 publishes the
+    // window size, the other supported sensors keep the configured resolution.
+    auto new_dims = this->window_control_.update_dimensions_after_window(
+        this->camera_, CameraWindowControl::WindowConfig{offset_x, offset_y, width, height, true}, this->camera_width_,
+        this->camera_height_);
+    this->camera_width_ = new_dims.first;
+    this->camera_height_ = new_dims.second;
 
     if (this->has_processor_config_) {
       this->reinitialize_image_processor(this->last_config_template_);
     }
     if (this->debug_) {
-      ESP_LOGD(TAG, "Camera window set to %dx%d. ImageProcessor updated.", width, height);
+      ESP_LOGD(TAG, "Camera window set to %dx%d. ImageProcessor updated.", this->camera_width_, this->camera_height_);
     } else {
-      ESP_LOGI(TAG, "Camera window set to %dx%d. ImageProcessor updated.", width, height);
+      ESP_LOGI(TAG, "Camera window set to %dx%d. ImageProcessor updated.", this->camera_width_, this->camera_height_);
     }
   }
   return success;
@@ -179,8 +222,9 @@ bool Esp32CameraUtils::process_zone(std::shared_ptr<camera::CameraImage> frame, 
   // Translate global crop zone to local window coordinates
   CropZone local_zone = zone;
 
-  // If we have a window offset, adjust the coordinates
-  if (this->has_config_) {
+  // Only the OV2640 publishes the window itself. The other supported sensors
+  // publish the configured resolution, so their crop zones stay in frame space.
+  if (this->has_config_ && this->window_control_.window_defines_frame(this->camera_)) {
     local_zone.x1 -= this->offset_x_;
     local_zone.y1 -= this->offset_y_;
     local_zone.x2 -= this->offset_x_;

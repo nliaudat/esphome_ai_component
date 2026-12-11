@@ -56,7 +56,7 @@ How to draw the zones with the ``draw_regions`` tool is described on the `Setup 
 - Without rotation, digit positions follow the tilt of the meter, so do not reuse the same ``y`` for all zones.
 - Test zones without a firmware update, using the ``set_crop_zones`` action.
 - Larger zones cost processing time, see `Crop Zones and Performance <https://github.com/nliaudat/esphome_ai_component/wiki/Crop-Zones-and-Performance>`__.
-- **If the digit row is tilted, rotate the image.** Set ``rotation`` in ``esp32_camera_utils`` to the angle that makes the row level: negative if the row falls to the right. Then define the crop zones on the rotated image. On our meter, a tilt of 13° made the last digit unreliable even with a stable image. Rotated by -13°, it was right on 18 of 18 test photos instead of 10, and the confidence rose from about 80 % to 90-99 %.
+- **If the digit row is tilted, rotate the image.** Set ``rotation`` on ``meter_reader_tflite`` to the angle that makes the row level: negative if the row falls to the right. Then define the crop zones on the rotated image. On our meter, a tilt of 13° made the last digit unreliable even with a stable image. Rotated by -13°, it was right on 18 of 18 test photos instead of 10, and the confidence rose from about 80 % to 90-99 %.
 - Angles other than 90, 180 and 270 need the fix from :ghissue:`217`. Before it, they were ignored without a message.
 - The rotated image is larger than the camera window (951×795 for 832×624 at 13°) and has black corners. It needs PSRAM, and on our ESP32-S3 it added about 0.3 s per reading.
 

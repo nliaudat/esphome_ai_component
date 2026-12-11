@@ -487,6 +487,7 @@
             const sections = {
                 globals: [],
                 esp32_camera_utils: [],
+                meter_reader_tflite: [],
                 analog_reader: []
             };
 
@@ -543,7 +544,10 @@
             let sensorH = null;
 
             const cameraText = sections.esp32_camera_utils.join('\n');
-            const rotationMatch = cameraText.match(/(?:^|\n)\s*rotation:\s*(.+)/);
+            // The rotation is set on meter_reader_tflite; older configs set it on esp32_camera_utils.
+            const meterText = sections.meter_reader_tflite.join('\n');
+            const rotationMatch = meterText.match(/(?:^|\n)\s*rotation:\s*(.+)/)
+                || cameraText.match(/(?:^|\n)\s*rotation:\s*(.+)/);
             if (rotationMatch) rotation = parseValue(rotationMatch[1]);
             const resolutionMatch = cameraText.match(/(?:^|\n)\s*camera_resolution:\s*(\d+)x(\d+)\s*/);
             if (resolutionMatch) {
@@ -755,10 +759,8 @@
             }
 
             lines.push(``);
-            lines.push(`esp32_camera_utils:`);
-            lines.push(`  id: \${id_prefix}_camera_utils`);
-            lines.push(`  camera_id: \${id_prefix}_espcam`);
-            lines.push(`  enable_rotation: false`);
+            lines.push(`meter_reader_tflite:`);
+            lines.push(`  # ... your other meter_reader_tflite options ...`);
             lines.push(`  # rotation: ${state.rotation}`);
 
             lines.push(``);

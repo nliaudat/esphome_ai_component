@@ -5,38 +5,54 @@ ESPHome AI Components
 
 This project provides a modular framework for running TensorFlow Lite Micro models and computer vision algorithms on ESP32 devices within the ESPHome ecosystem.
 
+**New in v2.0:** The project has been refactored into modular components for better maintainability and reusability, and the components are committed to ESPHome (upstream PRs :pr:`21282`–:pr:`21288`, :pr:`23037` and :pr:`23267`).
+
 .. toctree::
     :maxdepth: 2
     :caption: Components
 
     meter_reader_tflite
+    tflite_micro_runtime
+    tflite_micro_helper
     value_validator
     esp32_camera_utils
-    tflite_micro_helper
     flash_light_controller
     data_collector
-    ssocr_reader
-    analog_reader
+    ssocr_reader_runner
+    ssocr_reader_legacy
+    analog_gauge_reader_runner
+    analog_gauge_reader_legacy
+    camera_layer_next
     esp_nn_s3_kernels
     calibration
+    migration
 
 Installation
 ------------
 
-Add the components to your ESPHome configuration using ``external_components``:
+Requires ESPHome **2026.12** or later.
 
 .. code-block:: yaml
 
     external_components:
-      - source:
-          type: git
-          url: https://github.com/nliaudat/esphome_ai_component
-          ref: main
-        components:
-          - meter_reader_tflite
-          - value_validator
-          - tflite_micro_helper
-          - esp32_camera_utils
+      - source: github://nliaudat/esphome_ai_component
+
+No component list is needed: ESPHome only compiles the components the
+configuration uses, and each one loads what it needs (``tflite_micro_runtime``
+brings the eight other TFLite components). Until their pull requests are
+merged, the repository ships copies of the components submitted to ESPHome
+(see ``components/VENDORED.md``); its copies of ``camera`` and
+``camera_encoder`` replace ESPHome's built-in ones.
+
+The repository's root test configurations also load the copies of the camera
+components submitted to ESPHome: ``config.yaml`` uses ``camera_decoder``
+(:pr:`22767`) and ``tflite_camera`` (:pr:`23211`), and the analog gauge and
+seven-segment configurations use ``analog_gauge_reader``
+(:pr:`22989`) and ``ssocr_reader`` (:pr:`23000`).
+
+``tflite_micro_helper`` has been **removed**; its page documents the old
+component and the migration path. ``micro_wake_word`` is now the upstream
+self-contained component (no local runtime dependency).
 
 License
 -------

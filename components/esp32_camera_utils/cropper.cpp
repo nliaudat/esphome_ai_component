@@ -8,6 +8,8 @@
 namespace esphome {
 namespace esp32_camera_utils {
 
+static const char *const TAG = "cropper";
+
 ImageView Cropper::get_crop_view(const uint8_t *src, int src_w, int src_h, int channels, const CropZone &zone) {
   ImageView view = {nullptr, 0, 0, 0, 0};
 
@@ -38,7 +40,7 @@ ImageView Cropper::get_crop_view(const uint8_t *src, int src_w, int src_h, int c
 }
 
 bool Cropper::extract_to_buffer(const ImageView &view, uint8_t *dst) {
-  ScopedDuration duration("cropper");
+  ScopedDuration _dur(TAG);
   if (!view.is_valid() || !dst)
     return false;
 
@@ -59,7 +61,7 @@ bool Cropper::extract_to_buffer(const ImageView &view, uint8_t *dst) {
     }
   }
 #ifdef DEBUG_ESP32_CAMERA_UTILS
-  duration.log_duration("extract_to_buffer");
+  _dur.log_duration("extract_to_buffer");
 #endif
   return true;
 }

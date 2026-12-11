@@ -5,6 +5,9 @@ from esphome.const import CONF_ID
 from esphome.core import CORE
 
 DEPENDENCIES = ["esp32_camera"]
+# data_collector.h includes switch/switch.h directly and offers a web_submit switch,
+# so the switch component has to be compiled regardless of whether one is configured.
+AUTO_LOAD = ["switch"]
 
 data_collector_ns = cg.esphome_ns.namespace("data_collector")
 DataCollector = data_collector_ns.class_("DataCollector", cg.Component)
@@ -35,8 +38,8 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_UPLOAD_URL): cv.string,
         cv.Optional("debug", default=False): cv.boolean,
         cv.Optional(CONF_USERNAME): cv.string,
-        cv.Optional(CONF_PASSWORD): cv.string,
-        cv.Optional(CONF_API_KEY): cv.string,
+        cv.Optional(CONF_PASSWORD): cv.sensitive(cv.string),
+        cv.Optional(CONF_API_KEY): cv.sensitive(cv.string),
         cv.Optional(CONF_UPLOAD_INTERVAL, default="60s"): _validate_upload_interval,
         cv.Optional(CONF_UPLOAD_QUEUE_SIZE, default=5): cv.int_range(min=1, max=20),
         cv.Optional(CONF_WEB_SUBMIT): switch.switch_schema(

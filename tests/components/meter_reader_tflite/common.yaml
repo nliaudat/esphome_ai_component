@@ -1,25 +1,51 @@
 # ESPHome build test: meter_reader_tflite (common)
-# Image model via ID reference to tflite_micro_helper entry (new pattern).
-# Model is fetched over HTTP at compile time, matching the D:\esphome
-# tflite_micro_helper test approach (no local model file required).
+# Split-component pattern: the model is declared ONCE in a `tflite_micro_runtime:`
+# entry and referenced by ID from `meter_reader_tflite:`.
+# Model is fetched over HTTP at compile time (no local model file required).
+
+# Each test file sets the substitutions model_source (a model source) and
+# model_compressed ("true" or "false"); `<<:` replaces a file's own substitutions.
 
 external_components:
+  # Project components, compiled from the repo sources.
   - source:
       type: local
       path: ../../../components
     components:
       - meter_reader_tflite
       - value_validator
-      - tflite_micro_helper
       - esp32_camera_utils
+  # Split TFLite components, copied from their ESPHome PRs (see components/VENDORED.md).
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21282
+    components: [tflite_model_source]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21283
+    components: [tflite_op_processor]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21284
+    components: [tflite_memory_handler]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21285
+    components: [tflite_output_processor]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21286
+    components: [tflite_model_loader]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21287
+    components: [tflite_model_debug]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#23267
+    components: [tflite_micro_runtime]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#23455
+    components: [tflite_invoke_lock]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#23037
+    components: [tflite_model_io]
 
 value_validator:
   id: test_validator
 
-tflite_micro_helper:
-  - id: test_digit_model
-    model_type: image
-    model: "https://raw.githubusercontent.com/nliaudat/esphome_ai_component/refs/heads/main/models/digit_recognizer_v3_quantized_integer_quant_uint8.tflite"
+tflite_micro_runtime:
+  id: test_digit_model
+  model: ${model_source}
+  # zlib in flash, inflated into RAM by load_model()
+  compressed: ${model_compressed}
+  # `debug: true` exercises the auto-loaded `tflite_model_debug` component
+  # (runtime-gated, no `USE_TFLITE_MODEL_DEBUG` define involved).
+  debug: true
 
 esp32_camera_utils:
   id: test_camera_utils
@@ -30,3 +56,4 @@ meter_reader_tflite:
   camera_id: test_camera
   validator: test_validator
   update_interval: 60s
+
