@@ -1,0 +1,4 @@
+# vibecheck manifest: owner and data classification for automated repository checks.
+manifest:
+  owner: nliaudat (https://github.com/nliaudat)
+  data_classification: public   # open source repository, no personal data stored
