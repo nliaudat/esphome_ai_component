@@ -101,6 +101,7 @@ tflite_camera:
   - id: ${id_prefix}_camera_model
     camera_id: ${id_prefix}_espcam
     model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite"
+    compressed: true
     decoder_id: ${id_prefix}_camera_result
     min_interval: 60s
     on_result:

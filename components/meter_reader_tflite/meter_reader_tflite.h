@@ -254,6 +254,7 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   std::mutex frame_mutex_;
   uint32_t last_request_time_{0};
   uint32_t pending_frame_acquisition_time_{0};
+  uint32_t processing_since_{0};  // when the current frame entered PROCESSING
 
   // Config
   float confidence_threshold_{0.85f};
@@ -354,7 +355,8 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
 
   // Helper
   void process_available_frame();
-  void process_full_image(std::shared_ptr<camera::CameraImage> frame);
+  /// Returns true when the frame was queued for background inference (the result arrives in loop()).
+  bool process_full_image(std::shared_ptr<camera::CameraImage> frame);
 
   // Refactored: Integer-based combination (avoids heap alloc from std::string)
   float combine_readings(const esphome::StaticVector<float, 16> &readings, std::string &out_str);

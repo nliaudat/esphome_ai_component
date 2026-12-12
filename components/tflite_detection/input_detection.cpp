@@ -31,13 +31,24 @@ bool suppresses(const Detection &kept, const Detection &candidate, float iou_thr
 
 namespace {
 ESPHOME_LOG_TAG(TAG, "tflite_detection");
-}  // namespace
 
-using tflite_output_processor::read_tensor_value;
-using tflite_output_processor::tensor_element_count;
+constexpr TensorTypeCodes TENSOR_TYPES{kTfLiteFloat32, kTfLiteUInt8, kTfLiteInt8, kTfLiteInt32};
+
+/// One entry of any output tensor the runtime can hand over.
+bool tensor_value(const TfLiteTensor *tensor, size_t index, float *out) {
+  return read_element(tensor, index, out, TENSOR_TYPES);
+}
+}  // namespace
 
 bool DetectionDecoder::decode(TfLiteTensor *const *outputs, size_t count) {
   this->detection_count_ = 0;
+  if (this->format_ != DetectionFormat::DETECTION_FORMAT_SSD) {
+    if (count != 1) {
+      ESP_LOGE(TAG, "A YOLO model needs 1 output, this one has %zu", count);
+      return false;
+    }
+    return this->decode_yolo_(outputs[0]);
+  }
   if (count != 4) {
     ESP_LOGE(TAG, "A detection model needs 4 outputs, this one has %zu", count);
     return false;
@@ -48,7 +59,7 @@ bool DetectionDecoder::decode(TfLiteTensor *const *outputs, size_t count) {
     return false;
   }
   float total = 0.0f;
-  if (!read_tensor_value(outputs[3], 0, &total)) {
+  if (!tensor_value(outputs[3], 0, &total)) {
     ESP_LOGE(TAG, "The detection count tensor could not be read");
     return false;
   }
@@ -59,15 +70,15 @@ bool DetectionDecoder::decode(TfLiteTensor *const *outputs, size_t count) {
   if (total > 0.0f)
     available = total >= static_cast<float>(candidates) ? candidates : static_cast<size_t>(total);
   // Each per-box tensor must hold at least as many entries as the boxes it describes.
-  available = std::min({available, tensor_element_count(outputs[1]), tensor_element_count(outputs[2])});
+  available = std::min({available, tensor_elements(outputs[1]), tensor_elements(outputs[2])});
   bool readable = true;
   auto get = [&](size_t index, Detection &detection) {
     float class_id = 0.0f;
-    if (!read_tensor_value(outputs[2], index, &detection.score) || !read_tensor_value(outputs[1], index, &class_id) ||
-        !read_tensor_value(boxes, index * 4 + 0, &detection.y_min) ||
-        !read_tensor_value(boxes, index * 4 + 1, &detection.x_min) ||
-        !read_tensor_value(boxes, index * 4 + 2, &detection.y_max) ||
-        !read_tensor_value(boxes, index * 4 + 3, &detection.x_max)) {
+    if (!tensor_value(outputs[2], index, &detection.score) || !tensor_value(outputs[1], index, &class_id) ||
+        !tensor_value(boxes, index * 4 + 0, &detection.y_min) ||
+        !tensor_value(boxes, index * 4 + 1, &detection.x_min) ||
+        !tensor_value(boxes, index * 4 + 2, &detection.y_max) ||
+        !tensor_value(boxes, index * 4 + 3, &detection.x_max)) {
       readable = false;
       return false;
     }
@@ -87,6 +98,16 @@ bool DetectionDecoder::decode(TfLiteTensor *const *outputs, size_t count) {
     return false;
   }
   this->detection_count_ = selected;
+  return true;
+}
+
+bool DetectionDecoder::decode_yolo_(const TfLiteTensor *tensor) {
+  if (!decode_yolo_tensor(tensor, TENSOR_TYPES, this->format_, this->score_threshold_, this->iou_threshold_,
+                          this->detections_, this->max_detections_, this->pool_, this->pool_capacity_,
+                          this->detection_count_)) {
+    ESP_LOGE(TAG, "The candidate tensor is not [1, N, M] with class scores of a supported type");
+    return false;
+  }
   return true;
 }
 

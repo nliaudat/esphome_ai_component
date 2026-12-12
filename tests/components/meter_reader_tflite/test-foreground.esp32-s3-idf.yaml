@@ -1,0 +1,63 @@
+# ESPHome build test: meter_reader_tflite with inference on the main loop
+# (background_inference: false) and a data_collector, on ESP32-S3 (ESP-IDF).
+# Compiles the synchronous inference path and the data collection trigger,
+# which the other tests (background inference, no collector) leave out.
+substitutions:
+  model_source: "https://raw.githubusercontent.com/nliaudat/esphome_ai_component/refs/heads/main/models/digit_recognizer_v3_quantized_integer_quant_uint8.tflite"
+  model_compressed: "false"
+
+esphome:
+  name: test-meter-reader-fg
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DATA_CACHE_64KB: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  level: DEBUG
+
+esp32_camera:
+  id: test_camera
+  name: Test Camera
+  external_clock:
+    pin: GPIO10
+    frequency: 20MHz
+  i2c_pins:
+    sda: GPIO40
+    scl: GPIO39
+  data_pins: [GPIO15, GPIO17, GPIO18, GPIO16, GPIO14, GPIO12, GPIO11, GPIO48]
+  vsync_pin: GPIO38
+  href_pin: GPIO47
+  pixel_clock_pin: GPIO13
+  resolution: 640x480
+  pixel_format: JPEG
+
+<<: !include common.yaml
+
+# Replaces the list in common.yaml: one source, every component available.
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+data_collector:
+  id: test_collector
+  upload_url: "http://localhost:5123/api/upload/test"
+
+meter_reader_tflite:
+  id: test_meter
+  model: test_digit_model
+  camera_id: test_camera
+  validator: test_validator
+  update_interval: 60s
+  background_inference: false
+  data_collector: test_collector
+  collect_min_global_confidence: 0.90
+  collect_min_digit_confidence: 0.80

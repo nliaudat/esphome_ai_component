@@ -7,13 +7,12 @@
 
 #include "esphome/components/audio/audio_transfer_buffer.h"
 #include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 namespace esphome::tflite_audio {
 
 ESPHOME_LOG_TAG(TAG, "tflite_audio");
-
-namespace {
 
 enum EventBit : uint32_t {
   COMMAND_PAUSE = 1 << 0,  // set for the duration of an OTA update
@@ -34,9 +33,7 @@ constexpr uint32_t TASK_STACK_SIZE = 6144;
 #endif
 constexpr UBaseType_t TASK_PRIORITY = 3;
 constexpr uint32_t DATA_TIMEOUT_MS = 50;
-constexpr uint32_t RING_BUFFER_DURATION_MS = 120;
-
-}  // namespace
+constexpr uint32_t NO_AUDIO_WARNING_MS = 10000;
 
 void AudioEngine::setup() {
   // The preprocessor settings the streaming wake word models are trained with.
@@ -84,8 +81,14 @@ void AudioEngine::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "TFLite Audio engine:\n"
                 "  Models: %zu\n"
-                "  Feature step size: %u ms",
-                this->models_.size(), this->features_step_size_);
+                "  Feature step size: %u ms\n"
+                "  Ring buffer: %u ms",
+                this->models_.size(), this->features_step_size_, this->ring_buffer_duration_ms_);
+  if (this->task_core_ == tskNO_AFFINITY) {
+    ESP_LOGCONFIG(TAG, "  Task core: any");
+  } else {
+    ESP_LOGCONFIG(TAG, "  Task core: %d", static_cast<int>(this->task_core_));
+  }
 }
 
 #ifdef USE_OTA_STATE_LISTENER
@@ -137,7 +140,7 @@ void AudioEngine::start_task_() {
     ESP_LOGE(TAG, "Could not set up the audio frontend");
     this->abort_models_();
   } else if (!this->task_.create(AudioEngine::inference_task, "tflite_audio", TASK_STACK_SIZE, this, TASK_PRIORITY,
-                                 this->task_stack_in_psram_)) {
+                                 this->task_stack_in_psram_, this->task_core_)) {
     ESP_LOGE(TAG, "Could not create the inference task");
     FrontendFreeStateContents(&this->frontend_state_);
     this->abort_models_();
@@ -157,14 +160,16 @@ void AudioEngine::inference_task(void *params) {
   engine->microphone_source_->stop();
   FrontendFreeStateContents(&engine->frontend_state_);
   xEventGroupSetBits(engine->event_group_, TASK_STOPPED);
-  vTaskSuspend(nullptr);  // until loop() deletes the task
+  engine->enable_loop_soon_any_context();  // so a raised loop_interval does not delay the cleanup
+  vTaskSuspend(nullptr);                   // until loop() deletes the task
 }
 
 void AudioEngine::run_() {
   const auto &stream_info = this->microphone_source_->get_audio_stream_info();
   const size_t bytes_per_frame = stream_info.frames_to_bytes(1);
   // A multiple of the frame size, so the wrap boundary never splits a sample.
-  const size_t buffer_size = (stream_info.ms_to_bytes(RING_BUFFER_DURATION_MS) / bytes_per_frame) * bytes_per_frame;
+  const size_t buffer_size =
+      (stream_info.ms_to_bytes(this->ring_buffer_duration_ms_) / bytes_per_frame) * bytes_per_frame;
   std::shared_ptr<ring_buffer::RingBuffer> buffer = ring_buffer::RingBuffer::create(buffer_size);
   std::unique_ptr<audio::RingBufferAudioSource> source;
   if (buffer != nullptr) {
@@ -177,6 +182,7 @@ void AudioEngine::run_() {
   }
 
   bool capturing = false;
+  uint32_t last_audio_ms = millis();
   int8_t features[FEATURE_COUNT];
   while (true) {
     const bool paused = xEventGroupGetBits(this->event_group_) & COMMAND_PAUSE;
@@ -195,6 +201,7 @@ void AudioEngine::run_() {
       capturing = true;
     }
     if (paused) {
+      last_audio_ms = millis();
       vTaskDelay(pdMS_TO_TICKS(DATA_TIMEOUT_MS));
       continue;
     }
@@ -205,6 +212,12 @@ void AudioEngine::run_() {
                            loaded ? COMMAND_RESET_BUFFER | WARNING_FULL_BUFFER : COMMAND_RESET_BUFFER);
     }
     source->fill(pdMS_TO_TICKS(DATA_TIMEOUT_MS));
+    if (source->available() > 0) {
+      last_audio_ms = millis();
+    } else if (millis() - last_audio_ms >= NO_AUDIO_WARNING_MS) {
+      ESP_LOGW(TAG, "No audio from the microphone");
+      last_audio_ms = millis();
+    }
     // The frontend consumes at least one sample per call, so this terminates.
     while (source->available() >= sizeof(int16_t)) {
       size_t consumed = 0;
@@ -215,6 +228,8 @@ void AudioEngine::run_() {
         continue;
       for (TFLiteAudio *model : this->models_)
         model->process_features(features);
+      for (TFLiteAudio *model : this->models_)
+        model->check_detection();
     }
   }
 }

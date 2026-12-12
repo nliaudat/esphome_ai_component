@@ -1,0 +1,61 @@
+# ESPHome build test: tflite_wake_word (common)
+# Wake word detection on tflite_audio with micro_wake_word's YAML. The wake word
+# models are resolved from the official manifest names; the default voice
+# activity model gates them. The output_index and inference_interval options
+# need a classifier model and are not covered here.
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+# Minimal I2S audio config for build validation
+# Pins are provided per-platform via substitutions in test.<platform>.yaml.
+i2s_audio:
+  i2s_lrclk_pin: ${i2s_lrclk_pin}
+  i2s_bclk_pin: ${i2s_bclk_pin}
+
+microphone:
+  - platform: i2s_audio
+    id: test_mic
+    i2s_din_pin: ${mic_din_pin}
+    channel: left
+    pdm: false
+    bits_per_sample: 16bit
+    adc_type: external
+
+tflite_wake_word:
+  id: test_tww
+  models:
+    - model: okay_nabu
+      id: test_okay_nabu
+      probability_cutoff: 0.5
+      sliding_window_size: 10
+    - model: hey_jarvis
+      id: test_hey_jarvis
+  vad:
+  on_wake_word_detected:
+    then:
+      - lambda: |-
+          ESP_LOGD("test_tww", "Detected: %s", wake_word.c_str());
+      - if:
+          condition:
+            tflite_wake_word.model_is_enabled: test_hey_jarvis
+          then:
+            - tflite_wake_word.disable_model: test_hey_jarvis
+          else:
+            - tflite_wake_word.enable_model: test_hey_jarvis
+      - delay: 1s
+      - tflite_wake_word.start:
+  stop_after_detection: true
+
+# Starts detection after boot, and again after a stop
+interval:
+  - interval: 30s
+    then:
+      - if:
+          condition:
+            not:
+              tflite_wake_word.is_running:
+          then:
+            - tflite_wake_word.start:

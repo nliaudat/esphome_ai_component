@@ -7,7 +7,7 @@
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 
-#include <cstring>
+#include <cmath>
 
 #include "tensorflow/lite/micro/micro_allocator.h"
 #include "tensorflow/lite/micro/micro_resource_variable.h"
@@ -16,17 +16,35 @@ namespace esphome::tflite_audio {
 
 ESPHOME_LOG_TAG(TAG, "tflite_audio");
 
-namespace {
+static constexpr size_t VARIABLE_ARENA_SIZE = 1024;
+static constexpr int MAX_RESOURCE_VARIABLES = 20;
+// The slices of one input are counted in 8 bits, as by micro_wake_word.
+static constexpr int MAX_SLICES = UINT8_MAX;
 
-constexpr size_t VARIABLE_ARENA_SIZE = 1024;
-constexpr int MAX_RESOURCE_VARIABLES = 20;
-
-}  // namespace
+/// Whether an 8-bit output is quantized as a probability: the raw value, offset by the lowest one of its type,
+/// counts 256ths. The softmax and sigmoid kernels produce this.
+static bool is_probability_quantization(bool is_int8, float scale, int zero_point) {
+  return std::fabs(scale - 1.0f / 256.0f) < 1e-6f && zero_point == (is_int8 ? INT8_MIN : 0);
+}
 
 void TFLiteAudio::setup() {
   TFLiteMicroHelper::setup();  // checks the model data; the load is left to the task
+  this->base_arena_size_ = this->get_tensor_arena_size();
   if (!this->is_failed())
     this->window_.init(this->sliding_window_size_);
+}
+
+// Loaded here, not in setup(): on_boot may call enable() or disable() before setup().
+void TFLiteAudio::set_preference_key(uint32_t key) {
+  this->preference_ = global_preferences->make_preference<bool>(key);
+  bool enabled;
+  if (this->preference_.load(&enabled))
+    this->enabled_ = enabled;
+}
+
+void TFLiteAudio::set_enabled_(bool enabled) {
+  if (this->enabled_.exchange(enabled) != enabled && !this->preference_.save(&enabled))
+    ESP_LOGW(TAG, "'%s': could not save the enabled state", this->wake_word_);
 }
 
 void TFLiteAudio::dump_config() {
@@ -35,16 +53,25 @@ void TFLiteAudio::dump_config() {
                 "TFLite Audio model:\n"
                 "  Wake word: %s\n"
                 "  Probability cutoff: %.2f\n"
-                "  Sliding window size: %zu",
-                this->wake_word_, this->probability_cutoff_ / 255.0f, this->sliding_window_size_);
+                "  Sliding window size: %zu\n"
+                "  Output index: %u\n"
+                "  Enabled: %s",
+                this->wake_word_, this->probability_cutoff_ / 255.0f, this->sliding_window_size_, this->output_index_,
+                YESNO(this->enabled_.load()));
+  if (this->inference_interval_ > 0)
+    ESP_LOGCONFIG(TAG, "  Inference interval: %u slices", this->inference_interval_);
+  if (this->gate_ != nullptr)
+    ESP_LOGCONFIG(TAG, "  Gated by: %s", this->gate_->get_wake_word());
 }
 
 // Also called before setup(), from on_boot: loop() acts on the request once the component is set up.
 void TFLiteAudio::start() {
   if (this->is_failed() || this->engine_->is_failed()) {
     ESP_LOGW(TAG, "'%s' can't start, the component failed", this->wake_word_);
+    this->failed_ = true;  // a gate must stay closed, and has_failed() tells the caller
     return;
   }
+  this->failed_ = false;
   this->wanted_ = true;
 }
 
@@ -57,13 +84,18 @@ void TFLiteAudio::loop() {
         LOG_STR_ARG(error == Error::ERROR_MODEL ? LOG_STR("could not load the model") : LOG_STR("inference failed")));
   }
 
-  if (this->detected_.exchange(false) && this->wanted_) {
-    ESP_LOGD(TAG, "Detected '%s' with an average probability of %.2f", this->wake_word_,
-             this->detected_probability_.load() / 255.0f);
+  if (this->blocked_.exchange(false))
+    ESP_LOGD(TAG, "Model predicts '%s', but the voice activity model doesn't", this->wake_word_);
+  if (this->detected_.exchange(false) && this->should_listen_()) {
+    const uint8_t average = this->detected_probability_;
+    const uint8_t maximum = this->detected_maximum_;
+    ESP_LOGD(TAG, "Detected '%s' with sliding average probability %.2f and max probability %.2f", this->wake_word_,
+             average / 255.0f, maximum / 255.0f);
     if (this->stop_after_detection_)
       this->stop();
     // After stop(), so an automation can call start() again.
     this->wake_word_detected_trigger_.trigger(StringRef(this->wake_word_));
+    this->detection_callback_.call(average, maximum);
   }
 
   // An engine that failed after start() runs no task for anyone.
@@ -71,7 +103,7 @@ void TFLiteAudio::loop() {
     this->wanted_ = false;
 
   // The engine sees this and brings up its task.
-  if (this->wanted_ && this->state_ == State::STATE_STOPPED)
+  if (this->should_listen_() && this->state_ == State::STATE_STOPPED)
     this->state_ = State::STATE_STARTING;
 }
 
@@ -79,7 +111,7 @@ bool TFLiteAudio::service(bool paused, bool *loaded) {
   const State state = this->state_;
   if (state == State::STATE_STOPPED)
     return false;
-  if (!this->wanted_) {
+  if (!this->should_listen_()) {
     this->unload_streaming_model_();
     this->state_ = State::STATE_STOPPED;
     return false;
@@ -96,31 +128,43 @@ bool TFLiteAudio::service(bool paused, bool *loaded) {
 }
 
 void TFLiteAudio::process_features(const int8_t *features) {
-  if (this->state_ != State::STATE_DETECTING || !this->wanted_)
+  if (this->state_ != State::STATE_DETECTING || !this->should_listen_())
     return;
   if (!this->invoke_on_(features)) {
     this->fail_(Error::ERROR_INFERENCE);
     return;
   }
-  if (this->window_.detect(this->probability_cutoff_)) {
-    this->detected_probability_ = this->window_.average();
-    this->window_.reset();
-    this->detected_ = true;
+  this->above_cutoff_ = this->window_.exceeds(this->probability_cutoff_);
+}
+
+void TFLiteAudio::check_detection() {
+  if (this->state_ != State::STATE_DETECTING || !this->should_listen_())
+    return;
+  if (this->gate_only_ || !this->window_.detect(this->probability_cutoff_))
+    return;
+  if (this->gate_ != nullptr && !this->gate_->gate_open_()) {
+    // The window is kept, so the next probability tries again, as in micro_wake_word.
+    this->blocked_ = true;
     App.wake_loop_threadsafe();
+    return;
   }
+  this->detected_probability_ = this->window_.average();
+  this->detected_maximum_ = this->window_.maximum();
+  this->window_.reset();
+  this->detected_ = true;
+  App.wake_loop_threadsafe();
 }
 
 void TFLiteAudio::fail_(Error error) {
   this->unload_streaming_model_();
   this->wanted_ = false;  // until the next start()
+  this->failed_ = true;
   this->error_ = error;
   this->state_ = State::STATE_STOPPED;
   App.wake_loop_threadsafe();
 }
 
-bool TFLiteAudio::load_streaming_model_() {
-  if (this->variable_arena_ != nullptr)
-    return false;  // a refused unload left it in use
+bool TFLiteAudio::create_variables_() {
   this->variable_arena_ = RAMAllocator<uint8_t>().make_unique_array_for_overwrite(VARIABLE_ARENA_SIZE);
   if (this->variable_arena_ == nullptr)
     return false;
@@ -128,31 +172,76 @@ bool TFLiteAudio::load_streaming_model_() {
       tflite::MicroAllocator::Create(this->variable_arena_.get(), VARIABLE_ARENA_SIZE);
   if (micro_allocator == nullptr)
     return false;
-  this->set_resource_variables(tflite::MicroResourceVariables::Create(micro_allocator, MAX_RESOURCE_VARIABLES));
-  if (!this->load_model())
+  auto *variables = tflite::MicroResourceVariables::Create(micro_allocator, MAX_RESOURCE_VARIABLES);
+  this->set_resource_variables(variables);
+  return variables != nullptr;
+}
+
+bool TFLiteAudio::load_streaming_model_() {
+  // The runtime takes a stateful model's arena size as it is, so larger sizes are tried before giving up.
+  const size_t size = this->base_arena_size_;
+  bool loaded = false;
+  this->unload_streaming_model_();  // retries an unload that was refused
+  if (this->variable_arena_ != nullptr) {
+    ESP_LOGE(TAG, "'%s': the previous session is still loaded", this->wake_word_);
+    return false;
+  }
+  for (const size_t arena_size : {size, size + size / 2, size * 2}) {
+    if (!this->create_variables_()) {  // no tensor arena would help
+      ESP_LOGE(TAG, "'%s': could not set up the resource variables", this->wake_word_);
+      break;
+    }
+    if (arena_size != size) {
+      ESP_LOGW(TAG, "'%s': load failed, retrying with a tensor arena of %zu bytes", this->wake_word_, arena_size);
+    }
+    this->set_tensor_arena_size(arena_size);
+    loaded = this->load_model();
+    if (loaded)
+      break;
+    this->unload_streaming_model_();  // the next attempt needs fresh resource variables
+  }
+  if (!loaded)
     return false;
 
   tflite_micro_runtime::InferenceSession session(this);
   const TfLiteTensor *input = session.input_tensor();
   const TfLiteTensor *output = session.output_tensor();
   if (input == nullptr || output == nullptr || input->type != kTfLiteInt8 || input->dims->size != 3 ||
-      input->dims->data[1] < 1 || input->dims->data[2] != static_cast<int>(FEATURE_COUNT) ||
-      output->type != kTfLiteUInt8 || output->bytes != 1) {
-    ESP_LOGE(TAG, "The model needs an int8 [1, slices, %zu] input and one uint8 output", FEATURE_COUNT);
+      input->dims->data[1] < 1 || input->dims->data[1] > MAX_SLICES ||
+      input->dims->data[2] != static_cast<int>(FEATURE_COUNT)) {
+    ESP_LOGE(TAG, "The model needs an int8 [1, 1-%d slices, %zu] input", MAX_SLICES, FEATURE_COUNT);
     return false;
   }
-  this->stride_ = input->dims->data[1];
-  this->stride_step_ = 0;
+  if ((output->type != kTfLiteUInt8 && output->type != kTfLiteInt8) || output->dims->size != 2 ||
+      output->dims->data[0] != 1 || output->dims->data[1] <= this->output_index_) {
+    ESP_LOGE(TAG, "The model needs a uint8 or int8 [1, N] output with a class %u", this->output_index_);
+    return false;
+  }
+  this->output_int8_ = output->type == kTfLiteInt8;
+  if (!is_probability_quantization(this->output_int8_, output->params.scale, output->params.zero_point)) {
+    ESP_LOGW(TAG, "The output is not quantized as a probability (scale %f, zero point %d), so detection is unreliable",
+             output->params.scale, static_cast<int>(output->params.zero_point));
+  }
+  if (!this->input_.init(input->dims->data[1], FEATURE_COUNT, this->inference_interval_)) {
+    ESP_LOGE(TAG, "Could not allocate the model's input window");
+    return false;
+  }
   this->window_.reset();
+  this->above_cutoff_ = false;
   return true;
 }
 
 void TFLiteAudio::unload_streaming_model_() {
   // The interpreter refers to the resource variables, so it goes first. A refused unload keeps them.
-  if (this->is_model_loaded() && !this->unload_model())
+  if (this->is_model_loaded() && !this->unload_model()) {
+    ESP_LOGW(TAG, "'%s': the model could not be unloaded", this->wake_word_);
     return;
+  }
   this->set_resource_variables(nullptr);
+  this->detected_ = false;  // a detection of this session must not stop the next one
   this->variable_arena_.reset();
+  this->input_.release();
+  this->above_cutoff_ = false;
 }
 
 bool TFLiteAudio::invoke_on_(const int8_t *features) {
@@ -160,12 +249,12 @@ bool TFLiteAudio::invoke_on_(const int8_t *features) {
   TfLiteTensor *input = session.input_tensor();
   if (input == nullptr)
     return false;
-  std::memcpy(input->data.int8 + FEATURE_COUNT * this->stride_step_, features, FEATURE_COUNT);
-  if (++this->stride_step_ >= this->stride_) {
-    this->stride_step_ = 0;
+  if (this->input_.add(input->data.int8, features)) {
     if (session.invoke() != kTfLiteOk)
       return false;
-    this->window_.add(session.output_tensor()->data.uint8[0]);
+    const TfLiteTensor *output = session.output_tensor();
+    this->window_.add(this->output_int8_ ? class_probability(output->data.int8, this->output_index_)
+                                         : class_probability(output->data.uint8, this->output_index_));
   }
   this->window_.count_feature(this->probability_cutoff_);
   return true;

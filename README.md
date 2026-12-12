@@ -53,7 +53,8 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_runtime`** | TFLite Micro runtime for **image** and **audio** models: tensor arena, op resolver, interpreter, input preprocessing and output post-processing. Declare one entry per model and reference it by ID. Fetched as an external component (see [Installation](#1-installation)). |
 | **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), and verifies it (CRC32); the debug helper adds the optional model debug sensors/text. |
 | **`tflite_model_source`** / **`tflite_model_io`** / **`tflite_op_processor`** / **`tflite_memory_handler`** / **`tflite_output_processor`** | Auto-loaded building blocks of the runtime (source resolution, model file reading, operator registration/ESP-NN kernels, arena sizing, output decoding). |
-| **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; `micro_wake_word` is the upstream self-contained component. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
+| **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; wake words use `tflite_wake_word`. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
+| **[tflite_wake_word](./components/tflite_wake_word)** | Wake word detection with `micro_wake_word`'s YAML and model manifests on `tflite_audio` and `tflite_micro_runtime`, including the voice activity model and the multi-class and non-streaming models of #23387. ESPHome's `micro_wake_word` needs esp-tflite-micro 1.4.1 and does not build next to the runtime. Starts `voice_assistant` from an automation. See [docs](./docs/tflite_wake_word.rst). |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
 | **[camera](./components/camera)** | Copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)). See [camera_layer_next](./docs/camera_layer_next.rst). |
@@ -351,7 +352,7 @@ meter_reader_tflite:
 
 **❌ Every image produces the same reading (e.g. `88888` or `00000`)**
 - **Cause**: The ESP-NN optimized kernels shipped with `esp-nn` < 1.4.0 had correctness bugs on ESP32-S3 (3x3 conv im2col, depthwise conv, fully-connected, MEAN, softmax), which made some quantized uint8 digit models return a constant class ([issue #196](https://github.com/nliaudat/esphome_ai_component/issues/196)).
-- **Fixed**: the TFLite runtime now pins `espressif/esp-tflite-micro` v1.4.1 + `espressif/esp-nn` v1.5.0 (upstream `micro_wake_word` pins the same), and the S3 board files no longer force the ANSI C kernels. Update the component and rebuild (the sdkconfig is regenerated automatically).
+- **Fixed**: the TFLite runtime now pins `espressif/esp-tflite-micro` v1.4.4 + `espressif/esp-nn` v1.6.0, and the S3 board files no longer force the ANSI C kernels. Update the component and rebuild (the sdkconfig is regenerated automatically).
 - **Fallback**: if you pin an older esp-nn yourself (or want a bit-exact reference run), force the ANSI C kernels — slower, but unaffected by the S3 asm bugs:
 ```yaml
 esp32:
@@ -375,7 +376,7 @@ esp32_camera:
 
 ### Performance Tips
 1. **Use quantized models** (int8) for better performance
-2. **ESP-NN kernels**: the optimized kernels are enabled by default and are correct with the pinned `esp-nn` v1.5.0 (`tflite_micro_runtime` and `micro_wake_word`); the ANSI C kernels are only a debugging fallback (see Troubleshooting)
+2. **ESP-NN kernels**: the optimized kernels are enabled by default and are correct with the pinned `esp-nn` v1.6.0 (`tflite_micro_runtime`); the ANSI C kernels are only a debugging fallback (see Troubleshooting)
 3. **Use appropriate tensor_arena_size** (already calculated per model)
 
 ## 🔄 Backward Compatibility

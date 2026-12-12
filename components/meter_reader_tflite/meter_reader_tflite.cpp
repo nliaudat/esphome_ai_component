@@ -208,6 +208,8 @@ static void allocate_inference_pools() {
 
 // Named constants for better readability (compile-time only)
 static constexpr uint32_t MODEL_LOAD_DELAY_MS = 10000;
+// Longest wait for a background inference result before the frame state is released.
+[[maybe_unused]] static constexpr uint32_t PROCESSING_TIMEOUT_MS = 60000;
 
 // Named constants for calibration timing (single source of truth -- .cpp only)
 static constexpr uint32_t CALIBRATION_START_PRE_MS = 500;
@@ -437,6 +439,17 @@ void MeterReaderTFLite::loop() {
     }
   }
 
+#ifdef SUPPORT_DOUBLE_BUFFERING
+  // A result the inference task could not queue never arrives: do not stay PROCESSING forever.
+  if (state == FrameState::PROCESSING && millis() - this->processing_since_ > PROCESSING_TIMEOUT_MS) {
+    FrameState processing = FrameState::PROCESSING;
+    if (this->frame_state_.compare_exchange_strong(processing, FrameState::IDLE)) {
+      ESP_LOGW(TAG, "No inference result after %u ms, releasing the frame state",
+               static_cast<unsigned>(PROCESSING_TIMEOUT_MS));
+    }
+  }
+#endif
+
   state = this->frame_state_.load();
   if (state == FrameState::AVAILABLE) {
     this->process_available_frame();
@@ -543,7 +556,10 @@ void MeterReaderTFLite::loop() {
       // Request next frame if configured.
       // Note: 'update()' triggers 'take_picture', so this maintains the loop if continuous mode is enabled.
     }
-    this->frame_state_.store(FrameState::IDLE);  // Release lock
+    // Release only the state this result belongs to: a frame requested meanwhile (data
+    // collection) must not be dropped.
+    FrameState processing = FrameState::PROCESSING;
+    this->frame_state_.compare_exchange_strong(processing, FrameState::IDLE);
   }
 #endif
 }
@@ -590,6 +606,7 @@ void MeterReaderTFLite::trigger_low_confidence_collection(const std::string &val
 
 void MeterReaderTFLite::process_available_frame() {
   this->frame_state_.store(FrameState::PROCESSING);
+  this->processing_since_ = millis();
 
   std::shared_ptr<camera::CameraImage> frame;
   {
@@ -614,19 +631,19 @@ void MeterReaderTFLite::process_available_frame() {
   }
 #endif
 
-  if (frame) {
-    this->process_full_image(frame);
-  }
-  this->frame_state_.store(FrameState::IDLE);
+  // With background inference the state stays PROCESSING until loop() receives the result.
+  const bool result_pending = frame && this->process_full_image(frame);
+  if (!result_pending)
+    this->frame_state_.store(FrameState::IDLE);
 }
 
-void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> frame) {
+bool MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> frame) {
   ScopedTimer timer("Total Processing");
   uint32_t start_time = timer.start_time();
 
   if (!this->tflite_coord_.is_model_loaded() || this->resource_state_ == ResourceState::UNLOADING) {
     ESP_LOGW(TAG, "Skipping frame - Model not loaded");
-    return;
+    return false;
   }
 
   // Check processing state
@@ -635,7 +652,7 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
 
   if (pause && !preview_needed) {
     ESP_LOGI(TAG, "Setup Mode active & No Preview: Skipping.");
-    return;
+    return false;
   } else if (pause) {
     ESP_LOGI(TAG, "Setup Mode active: Processing for Preview only.");
   } else {
@@ -643,8 +660,8 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   }
 
   // Inference
-  auto zones = this->crop_zone_handler_.get_zones();
-  ESP_LOGI(TAG, "Processing Image: Found %d crop zones", zones.size());
+  const auto &zones = this->crop_zone_handler_.get_zones();
+  ESP_LOGD(TAG, "Processing Image: Found %zu crop zones", zones.size());
   // Always log zones JSON at INFO for debugging (crop zone positions change per board)
 #ifdef DEBUG_METER_READER_TFLITE
   {
@@ -696,7 +713,7 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
     if (preview) {
       // Draw crop zones on the preview image for debugging visualization.
       if (this->show_crop_areas_) {
-        auto draw_zones = this->crop_zone_handler_.get_zones();
+        const auto &draw_zones = this->crop_zone_handler_.get_zones();
         // The processor only caches RotatedPreviewImage. Its size and format are
         // those of the processed frame: rotated, windowed or grayscale.
         auto *image = static_cast<esp32_camera_utils::RotatedPreviewImage *>(preview.get());
@@ -761,23 +778,23 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   }
 #endif
 
-  ESP_LOGI(TAG, "Processed Buffers Size: %d", processed_buffers.size());
+  ESP_LOGD(TAG, "Processed Buffers Size: %zu", processed_buffers.size());
 
 #ifdef SUPPORT_DOUBLE_BUFFERING
-  ESP_LOGI(TAG, "Double Buffering IS ENABLED. Entering Async Path.");
+  ESP_LOGD(TAG, "Double Buffering IS ENABLED. Entering Async Path.");
   // Async Path
   if (processed_buffers.empty()) {
     ESP_LOGW(TAG, "Processed buffers empty. Skipping inference (Async).");
-    return;
+    return false;
   }
 
   // If we are paused (Setup Mode/Preview Only), we stop here.
   if (this->pause_processing_) {
-    return;
+    return false;
   }
 
   InferenceJobPtr job = allocate_inference_job();
-  ESP_LOGI(TAG, "Allocated InferenceJob. Assigning resources...");
+  ESP_LOGD(TAG, "Allocated InferenceJob. Assigning resources...");
 
   job->frame = frame;  // Keep alive
   job->crops = std::move(processed_buffers);
@@ -785,7 +802,7 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   job->start_time = start_time;
   job->request_time = this->last_request_time_;  // Pass request time for cycle calculation
 
-  ESP_LOGI(TAG, "Job prepared. Enqueuing... (Preprocessing took %u ms)", static_cast<unsigned>(millis() - start_time));
+  ESP_LOGD(TAG, "Job prepared. Enqueuing... (Preprocessing took %u ms)", static_cast<unsigned>(millis() - start_time));
 
 // Flush data cache for any PSRAM-backed crop buffers before cross-core read.
 // Core 1 writes these buffers to PSRAM, Core 0 reads them for inference.
@@ -805,16 +822,16 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
     ESP_LOGW(TAG, "Inference Queue Full - Dropping Frame");
     // job destructor will cleanup automatically (calls free_inference_job)
   } else {
-    ESP_LOGI(TAG, "Job successfully enqueued.");
+    ESP_LOGD(TAG, "Job successfully enqueued.");
     job.release();  // Ownership transferred to queue
+    return true;  // loop() publishes the result and releases the frame state
   }
-  // Return immediately, loop() will handle result
-  return;
+  return false;
 
 #endif
 
   // Buffers -> Inference (Synchronous Fallback)
-  ESP_LOGI(TAG, "Entering Synchronous Inference Path (Single Core Fallback)");
+  ESP_LOGD(TAG, "Entering Synchronous Inference Path (Single Core Fallback)");
 
 // Buffers -> Inference
 
@@ -833,12 +850,12 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
     ESP_LOGE(TAG, "No processed buffers generated (JPEG decode failed?). Skipping inference.");
     if (this->main_logs_)
       this->main_logs_->publish_state("ERROR: JPEG Decode Failed / No Buffers");
-    return;
+    return false;
   }
 
-  ESP_LOGI(TAG, "Context: %d buffers ready. Running synchronous inference...", processed_buffers.size());
+  ESP_LOGD(TAG, "Context: %zu buffers ready. Running synchronous inference...", processed_buffers.size());
   auto results = this->tflite_coord_.run_inference(processed_buffers);
-  ESP_LOGI(TAG, "Synchronous inference complete. Results: %d", results.size());
+  ESP_LOGD(TAG, "Synchronous inference complete. Results: %zu", results.size());
 
 #ifdef DEBUG_METER_READER_MEMORY
   if (this->debug_memory_enabled_ && this->tensor_arena_used_sensor_) {
@@ -890,6 +907,7 @@ void MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
     // Calibration Logic Hook
     this->update_calibration(avg_conf);
   }
+  return false;
 }
 
 void MeterReaderTFLite::publish_inference_result(const std::string &digit_str, float avg_conf, float validated_val,
@@ -919,8 +937,10 @@ void MeterReaderTFLite::publish_inference_result(const std::string &digit_str, f
   }
   conf_list += "]";
 
+  bool accepted = false;
 #ifdef USE_VALUE_VALIDATOR
   if (this->validation_coord_.has_validator()) {
+    accepted = valid;
     if (this->value_sensor_ && valid && std::isfinite(validated_val)) {
       // Publish only readings the validator accepted, and the value it validated.
       // The raw digit string stays visible in the inference log (see above) and in
@@ -929,29 +949,25 @@ void MeterReaderTFLite::publish_inference_result(const std::string &digit_str, f
     }
     if (this->confidence_sensor_)
       this->confidence_sensor_->publish_state(avg_conf * 100.0f);
-    if (valid) {
-      ESP_LOGI(TAG, "Result: VALID (Raw: %s, Conf: %.3f, %s)", digit_str.c_str(), avg_conf, conf_list.c_str());
-      return;  // Valid with validator -> no data collection needed
-    }
-    ESP_LOGI(TAG, "Result: INVALID (Raw: %s, Conf: %.3f, %s)", digit_str.c_str(), avg_conf, conf_list.c_str());
   } else
 #endif
+  {
     // No validator: gate on confidence only (existing behavior)
-    if (valid && avg_conf >= this->confidence_threshold_) {
-      ESP_LOGI(TAG, "Result: VALID (Raw: %s, Conf: %.3f, %s)", digit_str.c_str(), avg_conf, conf_list.c_str());
+    accepted = valid && avg_conf >= this->confidence_threshold_;
+    if (accepted) {
       if (this->value_sensor_)
         this->value_sensor_->publish_state(validated_val);
       if (this->confidence_sensor_)
         this->confidence_sensor_->publish_state(avg_conf * 100.0f);
-      return;
-    } else {
-      ESP_LOGI(TAG, "Result: INVALID (Raw: %s, Conf: %.3f, %s)", digit_str.c_str(), avg_conf, conf_list.c_str());
     }
+  }
+  ESP_LOGI(TAG, "Result: %s (Raw: %s, Conf: %.3f, %s)", accepted ? "VALID" : "INVALID", digit_str.c_str(), avg_conf,
+           conf_list.c_str());
 
-// If we reach here, the reading was not accepted: trigger data collection if enabled
 #ifdef USE_DATA_COLLECTOR
-  // Data Collection Trigger Logic
-  bool trigger_collection = true;  // Default to true for invalid readings
+  // Data collection: every rejected reading, and accepted readings whose average or
+  // any digit confidence is below the collect_min_* floors (0 disables a floor).
+  bool trigger_collection = !accepted;
 
   // Detect suspicious patterns
   bool suspicious = false;
