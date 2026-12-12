@@ -7,13 +7,12 @@
 
 #include "esphome/components/audio/audio_transfer_buffer.h"
 #include "esphome/core/application.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
 namespace esphome::tflite_audio {
 
 ESPHOME_LOG_TAG(TAG, "tflite_audio");
-
-namespace {
 
 enum EventBit : uint32_t {
   COMMAND_PAUSE = 1 << 0,  // set for the duration of an OTA update
@@ -34,8 +33,7 @@ constexpr uint32_t TASK_STACK_SIZE = 6144;
 #endif
 constexpr UBaseType_t TASK_PRIORITY = 3;
 constexpr uint32_t DATA_TIMEOUT_MS = 50;
-
-}  // namespace
+constexpr uint32_t NO_AUDIO_WARNING_MS = 10000;
 
 void AudioEngine::setup() {
   // The preprocessor settings the streaming wake word models are trained with.
@@ -162,7 +160,8 @@ void AudioEngine::inference_task(void *params) {
   engine->microphone_source_->stop();
   FrontendFreeStateContents(&engine->frontend_state_);
   xEventGroupSetBits(engine->event_group_, TASK_STOPPED);
-  vTaskSuspend(nullptr);  // until loop() deletes the task
+  engine->enable_loop_soon_any_context();  // so a raised loop_interval does not delay the cleanup
+  vTaskSuspend(nullptr);                   // until loop() deletes the task
 }
 
 void AudioEngine::run_() {
@@ -183,6 +182,7 @@ void AudioEngine::run_() {
   }
 
   bool capturing = false;
+  uint32_t last_audio_ms = millis();
   int8_t features[FEATURE_COUNT];
   while (true) {
     const bool paused = xEventGroupGetBits(this->event_group_) & COMMAND_PAUSE;
@@ -201,6 +201,7 @@ void AudioEngine::run_() {
       capturing = true;
     }
     if (paused) {
+      last_audio_ms = millis();
       vTaskDelay(pdMS_TO_TICKS(DATA_TIMEOUT_MS));
       continue;
     }
@@ -211,6 +212,12 @@ void AudioEngine::run_() {
                            loaded ? COMMAND_RESET_BUFFER | WARNING_FULL_BUFFER : COMMAND_RESET_BUFFER);
     }
     source->fill(pdMS_TO_TICKS(DATA_TIMEOUT_MS));
+    if (source->available() > 0) {
+      last_audio_ms = millis();
+    } else if (millis() - last_audio_ms >= NO_AUDIO_WARNING_MS) {
+      ESP_LOGW(TAG, "No audio from the microphone");
+      last_audio_ms = millis();
+    }
     // The frontend consumes at least one sample per call, so this terminates.
     while (source->available() >= sizeof(int16_t)) {
       size_t consumed = 0;
@@ -221,6 +228,8 @@ void AudioEngine::run_() {
         continue;
       for (TFLiteAudio *model : this->models_)
         model->process_features(features);
+      for (TFLiteAudio *model : this->models_)
+        model->check_detection();
     }
   }
 }

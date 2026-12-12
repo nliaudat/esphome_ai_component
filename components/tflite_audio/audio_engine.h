@@ -31,7 +31,6 @@ static constexpr size_t FEATURE_COUNT = 40;
 class TFLiteAudio;
 
 /// @brief One audio capture and feature extraction for every model on the same microphone.
-///
 /// A task of its own turns the audio into spectrogram features once and hands each slice to the models that are
 /// listening. It runs only while a model wants to listen, and loads and unloads the models as they come and go.
 class AudioEngine final : public Component
@@ -56,7 +55,7 @@ class AudioEngine final : public Component
   void set_microphone_source(microphone::MicrophoneSource *source) { this->microphone_source_ = source; }
   void set_features_step_size(uint8_t ms) { this->features_step_size_ = ms; }
   void set_task_stack_in_psram(bool in_psram) { this->task_stack_in_psram_ = in_psram; }
-  /// Audio the capture buffer holds, from 120 ms (one feature window) to 1 s.
+  /// The audio the capture buffer holds, from 120 ms (one feature window) to 1 s.
   void set_ring_buffer_duration_ms(uint16_t ms) { this->ring_buffer_duration_ms_ = ms; }
   /// The core the task runs on; tskNO_AFFINITY lets the scheduler choose.
   void set_task_core(BaseType_t core) { this->task_core_ = core; }

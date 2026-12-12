@@ -1,9 +1,4 @@
-"""Wake word detection with a streaming model, on top of tflite_micro_runtime.
-
-Each entry is one model. The models of one microphone share an engine, which captures
-the audio and turns it into spectrogram features once. The runtime and its
-sub-components load and run the models.
-"""
+"""Wake word detection with a streaming model, on top of tflite_micro_runtime."""
 
 from pathlib import Path
 
@@ -18,8 +13,12 @@ from esphome.components.tflite_micro_runtime import (
     declare_model,
     final_validate,
 )
+from esphome.components.tflite_micro_runtime.schema import TENSOR_ARENA_SIZE_SCHEMA
 from esphome.components.tflite_model_io.model_reader import read_model_io
-from esphome.components.tflite_model_source import resolve_model_source
+from esphome.components.tflite_model_source import (
+    resolve_model_manifest,
+    resolve_model_source,
+)
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_BITS_PER_SAMPLE,
@@ -27,9 +26,12 @@ from esphome.const import (
     CONF_GAIN_FACTOR,
     CONF_ID,
     CONF_MICROPHONE,
+    CONF_MODEL,
     CONF_TASK_STACK_IN_PSRAM,
+    CONF_VERSION,
 )
 from esphome.core import CORE
+from esphome.helpers import fnv1a_32bit_hash
 from esphome.types import ConfigType
 
 CODEOWNERS = ["@nliaudat"]
@@ -39,7 +41,7 @@ DOMAIN = "tflite_audio"
 AUTO_LOAD = ["ring_buffer", "tflite_micro_runtime"]
 DEPENDENCIES = ["microphone"]
 MULTI_CONF = True
-# tflite_wake_word auto-loads this component for its detectors, without an entry of its own.
+# Other components load it for its engine, without an entry of their own.
 MULTI_CONF_NO_DEFAULT = True
 
 # Streaming state and resource tensors are not part of the model, so the
@@ -55,15 +57,78 @@ CONF_FEATURES_STEP_SIZE = "features_step_size"
 CONF_INFERENCE_INTERVAL = "inference_interval"
 CONF_OUTPUT_INDEX = "output_index"
 CONF_ON_DETECTION = "on_detection"
+CONF_PREFER_INTERNAL_RAM = "prefer_internal_ram"
 CONF_PROBABILITY_CUTOFF = "probability_cutoff"
+CONF_RING_BUFFER_DURATION = "ring_buffer_duration"
 CONF_SLIDING_WINDOW_SIZE = "sliding_window_size"
 CONF_STOP_AFTER_DETECTION = "stop_after_detection"
+CONF_TASK_CORE = "task_core"
 CONF_WAKE_WORD = "wake_word"
+
+# The capture buffer holds at least one feature window and at most a second of audio
+DEFAULT_RING_BUFFER_DURATION = cv.TimePeriod(milliseconds=120)
+RING_BUFFER_DURATION_SCHEMA = cv.All(
+    cv.positive_time_period_milliseconds,
+    cv.Range(min=DEFAULT_RING_BUFFER_DURATION, max=cv.TimePeriod(seconds=1)),
+)
+
+TUNING_DEFAULTS = {
+    CONF_PROBABILITY_CUTOFF: 0.9,
+    CONF_SLIDING_WINDOW_SIZE: 5,
+    CONF_FEATURES_STEP_SIZE: 10,
+}
+V1_MANIFEST_VALUES = {CONF_FEATURES_STEP_SIZE: 20, CONF_TENSOR_ARENA_SIZE: 45672}
+
+SLIDING_WINDOW_RANGE = cv.int_range(min=1, max=255)
+FEATURES_STEP_RANGE = cv.int_range(min=1, max=30)
+MANIFEST_KEYS = {
+    "probability_cutoff": (CONF_PROBABILITY_CUTOFF, cv.float_range(min=0, max=1)),
+    "sliding_window_size": (CONF_SLIDING_WINDOW_SIZE, SLIDING_WINDOW_RANGE),
+    "sliding_window_average_size": (CONF_SLIDING_WINDOW_SIZE, SLIDING_WINDOW_RANGE),
+    "feature_step_size": (CONF_FEATURES_STEP_SIZE, FEATURES_STEP_RANGE),
+    "tensor_arena_size": (CONF_TENSOR_ARENA_SIZE, TENSOR_ARENA_SIZE_SCHEMA),
+}
+MANIFEST_MICRO_SCHEMA = cv.Schema(
+    {cv.Optional(name): validator for name, (_, validator) in MANIFEST_KEYS.items()}
+    | {
+        cv.Optional("minimum_esphome_version"): cv.All(
+            cv.version_number, cv.validate_esphome_version
+        )
+    },
+    extra=cv.ALLOW_EXTRA,
+)
 
 tflite_audio_ns = cg.esphome_ns.namespace("tflite_audio")
 # The component extends the helper, so the runtime finds the entry's model.
 TFLiteAudio = tflite_audio_ns.class_("TFLiteAudio", TFLiteMicroHelper)
 AudioEngine = tflite_audio_ns.class_("AudioEngine", cg.Component)
+
+
+def manifest_values(manifest: dict) -> ConfigType:
+    """The options a model manifest supplies; none for a manifest of another kind."""
+    if "micro" not in manifest and manifest.get("type") != "micro":
+        return {}
+    try:
+        with cv.prepend_path("micro"):
+            micro = MANIFEST_MICRO_SCHEMA(manifest.get("micro"))
+        values = dict(V1_MANIFEST_VALUES) if manifest.get(CONF_VERSION) == 1 else {}
+        if CONF_WAKE_WORD in manifest:
+            values[CONF_WAKE_WORD] = cv.string_strict(manifest[CONF_WAKE_WORD])
+    except cv.Invalid as err:
+        raise cv.Invalid(f"Invalid model manifest: {err}", path=[CONF_MODEL]) from err
+    return values | {
+        option: micro[name]
+        for name, (option, _) in MANIFEST_KEYS.items()
+        if name in micro
+    }
+
+
+def apply_manifest(config: ConfigType) -> ConfigType:
+    """Fill in what the entry leaves out: from the manifest first, then the defaults."""
+    manifest = resolve_model_manifest(config)
+    values = {} if manifest is None else manifest_values(manifest)
+    return TUNING_DEFAULTS | values | config
+
 
 CONFIG_SCHEMA = cv.All(
     PER_MODEL_SCHEMA.extend(
@@ -80,19 +145,20 @@ CONFIG_SCHEMA = cv.All(
                 max_channels=1,
             ),
             cv.Optional(CONF_WAKE_WORD): cv.string_strict,
-            cv.Optional(CONF_PROBABILITY_CUTOFF, default="90%"): cv.percentage,
-            cv.Optional(CONF_SLIDING_WINDOW_SIZE, default=5): cv.int_range(
-                min=1, max=255
-            ),
-            cv.Optional(CONF_FEATURES_STEP_SIZE, default=10): cv.int_range(
-                min=1, max=30
-            ),
+            cv.Optional(CONF_PROBABILITY_CUTOFF): cv.percentage,
+            cv.Optional(CONF_SLIDING_WINDOW_SIZE): SLIDING_WINDOW_RANGE,
+            cv.Optional(CONF_FEATURES_STEP_SIZE): FEATURES_STEP_RANGE,
             cv.Optional(CONF_STOP_AFTER_DETECTION, default=True): cv.boolean,
             # The class to detect, for a model with several output classes
             cv.Optional(CONF_OUTPUT_INDEX, default=0): cv.int_range(min=0, max=255),
             # Feature slices between two inferences of a model without internal state
             cv.Optional(CONF_INFERENCE_INTERVAL): cv.int_range(min=1, max=255),
             cv.Optional(CONF_TASK_STACK_IN_PSRAM): psram.validate_task_stack_in_psram,
+            # The task of the engine this entry joins; entries that differ get an engine each
+            cv.Optional(CONF_TASK_CORE, default=-1): cv.int_range(min=-1, max=1),
+            cv.Optional(CONF_RING_BUFFER_DURATION): RING_BUFFER_DURATION_SCHEMA,
+            # Place the tensor arena in internal RAM when it fits; the model data stays in flash
+            cv.Optional(CONF_PREFER_INTERNAL_RAM, default=False): cv.boolean,
             cv.Optional(CONF_ON_DETECTION): automation.validate_automation(single=True),
             cv.Optional(CONF_ON_RESULT): cv.invalid(
                 f"tflite_audio reports detections through {CONF_ON_DETECTION}"
@@ -100,6 +166,7 @@ CONFIG_SCHEMA = cv.All(
         }
     ).extend(cv.COMPONENT_SCHEMA),
     cv.only_on_esp32,
+    apply_manifest,
 )
 
 
@@ -142,10 +209,30 @@ def validate_model_io(model_path: Path, output_index: int = 0) -> None:
         )
 
 
-def _validate_model(config: ConfigType) -> None:
+def validate_task_core(config: ConfigType, domain: str = DOMAIN) -> ConfigType:
+    """Reject task_core: 1 where the chip or the sdkconfig has no second core."""
+    if config[CONF_TASK_CORE] != 1:
+        return config
+    esp32.only_on_variant(
+        supported=[
+            esp32.VARIANT_ESP32,
+            esp32.VARIANT_ESP32S3,
+            esp32.VARIANT_ESP32P4,
+            esp32.VARIANT_ESP32H4,
+            esp32.VARIANT_ESP32S31,
+        ],
+        msg_prefix=f"{domain} task_core: 1",
+    )(config)
+    if esp32.user_sdkconfig_bool("CONFIG_FREERTOS_UNICORE"):
+        raise cv.Invalid("task_core: 1 requires FreeRTOS dual-core mode")
+    return config
+
+
+def _validate_model(config: ConfigType) -> ConfigType:
     final_validate(config)
     model_path, _ = resolve_model_source(config)
     validate_model_io(model_path, config[CONF_OUTPUT_INDEX])
+    return config
 
 
 FINAL_VALIDATE_SCHEMA = cv.All(
@@ -159,6 +246,7 @@ FINAL_VALIDATE_SCHEMA = cv.All(
         },
         extra=cv.ALLOW_EXTRA,
     ),
+    validate_task_core,
     _validate_model,
 )
 
@@ -172,6 +260,10 @@ def engine_key(config: ConfigType) -> tuple:
         tuple(source[CONF_CHANNELS]),
         source[CONF_GAIN_FACTOR],
         config[CONF_FEATURES_STEP_SIZE],
+        config[CONF_TASK_CORE],
+        config.get(
+            CONF_RING_BUFFER_DURATION, DEFAULT_RING_BUFFER_DURATION
+        ).total_milliseconds,
     )
 
 
@@ -186,6 +278,10 @@ async def _engine_for(config: ConfigType) -> cg.MockObj:
     entries = [e for e in CORE.config[DOMAIN] if engine_key(e) == key]
     cg.add(engine.init_models(len(entries)))
     cg.add(engine.set_features_step_size(config[CONF_FEATURES_STEP_SIZE]))
+    if config[CONF_TASK_CORE] != -1:
+        cg.add(engine.set_task_core(config[CONF_TASK_CORE]))
+    if (duration := config.get(CONF_RING_BUFFER_DURATION)) is not None:
+        cg.add(engine.set_ring_buffer_duration_ms(duration.total_milliseconds))
     if any(e.get(CONF_TASK_STACK_IN_PSRAM) for e in entries):
         cg.add(engine.set_task_stack_in_psram(True))
         psram.request_external_task_stack()
@@ -218,6 +314,9 @@ async def to_code(config: ConfigType) -> None:
         cg.add(var.set_output_index(config[CONF_OUTPUT_INDEX]))
     if (interval := config.get(CONF_INFERENCE_INTERVAL)) is not None:
         cg.add(var.set_inference_interval(interval))
+    if config[CONF_PREFER_INTERNAL_RAM]:
+        cg.add(var.set_arena_prefer_internal(True))
+    cg.add(var.set_preference_key(fnv1a_32bit_hash(f"{DOMAIN} {config[CONF_ID]}")))
     esp32.add_idf_component(name="esphome/esp-micro-speech-features", ref="1.2.3")
 
     if on_detected := config.get(CONF_ON_DETECTION):
@@ -232,16 +331,13 @@ TFLITE_AUDIO_ACTION_SCHEMA = automation.maybe_simple_id(
     {cv.GenerateID(): cv.use_id(TFLiteAudio)}
 )
 
-automation.register_apply_action(
-    "tflite_audio.start",
-    TFLITE_AUDIO_ACTION_SCHEMA,
-    automation.ApplyCall("start()"),
-)
-automation.register_apply_action(
-    "tflite_audio.stop",
-    TFLITE_AUDIO_ACTION_SCHEMA,
-    automation.ApplyCall("stop()"),
-)
-automation.register_apply_condition(
-    "tflite_audio.is_running", TFLITE_AUDIO_ACTION_SCHEMA, "is_running()"
-)
+for _action in ("start", "stop", "enable", "disable"):
+    automation.register_apply_action(
+        f"tflite_audio.{_action}",
+        TFLITE_AUDIO_ACTION_SCHEMA,
+        automation.ApplyCall(f"{_action}()"),
+    )
+for _condition in ("is_running", "is_enabled"):
+    automation.register_apply_condition(
+        f"tflite_audio.{_condition}", TFLITE_AUDIO_ACTION_SCHEMA, f"{_condition}()"
+    )
