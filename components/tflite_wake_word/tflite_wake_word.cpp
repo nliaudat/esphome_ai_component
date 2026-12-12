@@ -101,7 +101,22 @@ bool TFLiteWakeWord::is_running() const {
 
 // Enabling, disabling, start() and stop() only record what is wanted. The detectors follow here, on the main loop,
 // and the engine loads or unloads their models on its task.
-void TFLiteWakeWord::loop() { this->sync_detectors_(); }
+void TFLiteWakeWord::loop() {
+  this->sync_detectors_();
+  // A detector that failed stopped itself. Every model waits for the voice activity model, so any failure ends this
+  // run, and an explicit start() tries again.
+  bool failed = false;
+#ifdef USE_TFLITE_WAKE_WORD_VAD
+  failed = this->vad_listening_ && this->vad_model_->has_failed();
+#endif
+  for (const WakeWordModel *model : this->wake_word_models_)
+    failed = failed || (model->listening_ && model->get_detector()->has_failed());
+  if (failed) {
+    ESP_LOGE(TAG, "A model failed, stopping detection");
+    this->stop();
+    this->sync_detectors_();
+  }
+}
 
 void TFLiteWakeWord::sync_detectors_() {
   for (WakeWordModel *model : this->wake_word_models_) {
@@ -129,13 +144,14 @@ void TFLiteWakeWord::sync_detectors_() {
 }
 
 void TFLiteWakeWord::on_detection_(WakeWordModel *model, uint8_t average, uint8_t maximum) {
-  if (!this->want_running_)
-    return;  // a detection from a slice taken before stop()
+  if (!this->want_running_ || !model->is_enabled())
+    return;  // a detection from a slice taken before stop() or disable_model()
   const DetectionEvent event{&model->wake_word_, &model->id_, maximum, average, model->get_probability_cutoff()};
   this->wake_word_detected_callback_.call(event);
-  this->wake_word_detected_trigger_.trigger(model->get_wake_word());
+  // Before the automation, so that it can start detection again.
   if (this->stop_after_detection_)
     this->stop();
+  this->wake_word_detected_trigger_.trigger(model->get_wake_word());
 }
 
 WakeWordModel *TFLiteWakeWord::get_model_by_id(const std::string &model_id) {

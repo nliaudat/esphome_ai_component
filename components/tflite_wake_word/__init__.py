@@ -23,15 +23,27 @@ import esphome.codegen as cg
 from esphome.components import esp32, microphone, ota, psram
 from esphome.components.http_request import validate_url
 from esphome.components.tflite_audio import (
+    CONF_INFERENCE_INTERVAL,
+    CONF_OUTPUT_INDEX,
+    CONF_PREFER_INTERNAL_RAM,
+    CONF_RING_BUFFER_DURATION,
+    CONF_TASK_CORE,
+    FEATURES_STEP_RANGE,
+    RING_BUFFER_DURATION_SCHEMA,
+    SLIDING_WINDOW_RANGE,
     AudioEngine,
     TFLiteAudio,
     validate_model_io,
+    validate_task_core,
 )
-from esphome.components.tflite_micro_runtime import declare_model
 from esphome.components.tflite_micro_runtime import (
+    declare_model,
     final_validate as runtime_final_validate,
 )
-from esphome.components.tflite_micro_runtime.schema import CONF_COMPRESSED
+from esphome.components.tflite_micro_runtime.schema import (
+    CONF_COMPRESSED,
+    TENSOR_ARENA_SIZE_SCHEMA,
+)
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_DEBUG,
@@ -64,17 +76,12 @@ DEPENDENCIES = ["microphone"]
 DOMAIN = "tflite_wake_word"
 
 
-CONF_TASK_CORE = "task_core"
 CONF_DETECTOR_ID = "detector_id"
 CONF_ENGINE_ID = "engine_id"
-CONF_INFERENCE_INTERVAL = "inference_interval"
-CONF_OUTPUT_INDEX = "output_index"
 
 CONF_FEATURE_STEP_SIZE = "feature_step_size"
 CONF_MODELS = "models"
-CONF_RING_BUFFER_DURATION = "ring_buffer_duration"
 CONF_ON_WAKE_WORD_DETECTED = "on_wake_word_detected"
-CONF_PREFER_INTERNAL_RAM = "prefer_internal_ram"
 CONF_PROBABILITY_CUTOFF = "probability_cutoff"
 CONF_SLIDING_WINDOW_AVERAGE_SIZE = "sliding_window_average_size"
 CONF_SLIDING_WINDOW_SIZE = "sliding_window_size"
@@ -150,8 +157,8 @@ MANIFEST_SCHEMA_V1 = cv.Schema(
         cv.Required(CONF_MODEL): cv.string,
         cv.Required(KEY_MICRO): cv.Schema(
             {
-                cv.Required(CONF_PROBABILITY_CUTOFF): cv.float_,
-                cv.Required(CONF_SLIDING_WINDOW_AVERAGE_SIZE): cv.positive_int,
+                cv.Required(CONF_PROBABILITY_CUTOFF): cv.percentage,
+                cv.Required(CONF_SLIDING_WINDOW_AVERAGE_SIZE): SLIDING_WINDOW_RANGE,
                 cv.Optional(KEY_MINIMUM_ESPHOME_VERSION): cv.All(
                     cv.version_number, cv.validate_esphome_version
                 ),
@@ -171,10 +178,10 @@ MANIFEST_SCHEMA_V2 = cv.Schema(
         cv.Optional(KEY_WEBSITE): cv.url,
         cv.Required(KEY_MICRO): cv.Schema(
             {
-                cv.Required(CONF_FEATURE_STEP_SIZE): cv.int_range(min=0, max=30),
-                cv.Required(CONF_TENSOR_ARENA_SIZE): cv.int_,
-                cv.Required(CONF_PROBABILITY_CUTOFF): cv.float_,
-                cv.Required(CONF_SLIDING_WINDOW_SIZE): cv.positive_int,
+                cv.Required(CONF_FEATURE_STEP_SIZE): FEATURES_STEP_RANGE,
+                cv.Required(CONF_TENSOR_ARENA_SIZE): TENSOR_ARENA_SIZE_SCHEMA,
+                cv.Required(CONF_PROBABILITY_CUTOFF): cv.percentage,
+                cv.Required(CONF_SLIDING_WINDOW_SIZE): SLIDING_WINDOW_RANGE,
                 cv.Required(KEY_MINIMUM_ESPHOME_VERSION): cv.All(
                     cv.version_number, cv.validate_esphome_version
                 ),
@@ -211,12 +218,12 @@ def _validate_manifest_version(manifest_data):
     if manifest_version := manifest_data.get(KEY_VERSION):
         if manifest_version == 1:
             try:
-                MANIFEST_SCHEMA_V1(manifest_data)
+                return MANIFEST_SCHEMA_V1(manifest_data)
             except cv.Invalid as e:
                 raise cv.Invalid(f"Invalid manifest file: {e}") from e
         elif manifest_version == 2:
             try:
-                MANIFEST_SCHEMA_V2(manifest_data)
+                return MANIFEST_SCHEMA_V2(manifest_data)
             except cv.Invalid as e:
                 raise cv.Invalid(f"Invalid manifest file: {e}") from e
         else:
@@ -355,7 +362,7 @@ _BASE_MODEL_SCHEMA = cv.Schema(
         cv.GenerateID(CONF_ID): cv.declare_id(WakeWordModel),
         cv.Optional(CONF_MODEL): MODEL_SOURCE_SCHEMA,
         cv.Optional(CONF_PROBABILITY_CUTOFF): cv.percentage,
-        cv.Optional(CONF_SLIDING_WINDOW_SIZE): cv.positive_int,
+        cv.Optional(CONF_SLIDING_WINDOW_SIZE): SLIDING_WINDOW_RANGE,
         cv.Optional(CONF_INTERNAL, default=False): cv.boolean,
         cv.GenerateID(CONF_RAW_DATA_ID): cv.declare_id(cg.uint8),
         # The tflite_audio detector that runs the model
@@ -440,35 +447,18 @@ def _download_http_models(config: ConfigType) -> ConfigType:
                 cv.Invalid(f"Manifest file at {url} is missing the 'model' key")
             )
             continue
-        model_files.append(external_files.RemoteFile(urljoin(url, model), path / model))
+        destination = (path / model).resolve()
+        if not destination.is_relative_to(path.resolve()):
+            errors.append(
+                cv.Invalid(f"Manifest file at {url} names a model outside its folder")
+            )
+            continue
+        model_files.append(external_files.RemoteFile(urljoin(url, model), destination))
     if errors:
         raise cv.MultipleInvalid(errors)
 
     external_files.download_content_many(model_files, description="wake word model(s)")
     return config
-
-
-def _validate_task_core(config: ConfigType) -> ConfigType:
-    if config[CONF_TASK_CORE] != 1:
-        return config
-    esp32.only_on_variant(
-        supported=[
-            esp32.VARIANT_ESP32,
-            esp32.VARIANT_ESP32S3,
-            esp32.VARIANT_ESP32P4,
-            esp32.VARIANT_ESP32H4,
-            esp32.VARIANT_ESP32S31,
-        ],
-        msg_prefix="tflite_wake_word task_core: 1",
-    )(config)
-    if esp32.user_sdkconfig_bool("CONFIG_FREERTOS_UNICORE"):
-        raise cv.Invalid("task_core: 1 requires FreeRTOS dual-core mode")
-    return config
-
-
-# The capture buffer holds at least one feature window and at most a second of audio
-MIN_RING_BUFFER_DURATION = cv.TimePeriod(milliseconds=120)
-MAX_RING_BUFFER_DURATION = cv.TimePeriod(seconds=1)
 
 
 CONFIG_SCHEMA = cv.All(
@@ -494,10 +484,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_STOP_AFTER_DETECTION, default=True): cv.boolean,
             cv.Optional(CONF_TASK_CORE, default=-1): cv.int_range(min=-1, max=1),
             cv.Optional(CONF_PREFER_INTERNAL_RAM, default=False): cv.boolean,
-            cv.Optional(CONF_RING_BUFFER_DURATION): cv.All(
-                cv.positive_time_period_milliseconds,
-                cv.Range(min=MIN_RING_BUFFER_DURATION, max=MAX_RING_BUFFER_DURATION),
-            ),
+            cv.Optional(CONF_RING_BUFFER_DURATION): RING_BUFFER_DURATION_SCHEMA,
             cv.Optional(CONF_TASK_STACK_IN_PSRAM): psram.validate_task_stack_in_psram,
             cv.Optional(CONF_MODEL): cv.invalid(
                 f"The {CONF_MODEL} parameter has moved to be a list element under the {CONF_MODELS} parameter."
@@ -516,10 +503,15 @@ CONFIG_SCHEMA = cv.All(
 
 
 def _load_model_data(manifest_path: Path):
-    with manifest_path.open(encoding="utf-8") as f:
-        manifest = json.load(f)
+    try:
+        with manifest_path.open(encoding="utf-8") as f:
+            manifest = json.load(f)
+    except (OSError, ValueError) as err:
+        raise cv.Invalid(f"Could not read the manifest {manifest_path}: {err}") from err
+    if not isinstance(manifest, dict):
+        raise cv.Invalid(f"The manifest {manifest_path} must contain a JSON object")
 
-    _validate_manifest_version(manifest)
+    manifest = _validate_manifest_version(manifest)
 
     model_path = manifest_path.parent / manifest[CONF_MODEL]
     if not model_path.is_file():
@@ -614,7 +606,7 @@ FINAL_VALIDATE_SCHEMA = cv.All(
         },
         extra=cv.ALLOW_EXTRA,
     ),
-    _validate_task_core,
+    lambda config: validate_task_core(config, DOMAIN),
     _feature_step_size_validate,
     _models_validate,
 )
