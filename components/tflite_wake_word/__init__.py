@@ -581,7 +581,8 @@ def _models_validate(config: ConfigType) -> ConfigType:
 def _feature_step_size_validate(config):
     features_step_size = None
 
-    for model_parameters in config[CONF_MODELS]:
+    # The VAD model reads the same feature engine, so its step has to match too.
+    for model_parameters in _model_entries(config):
         model_config = model_parameters.get(CONF_MODEL)
         manifest, _ = _model_config_to_manifest_data(model_config)
 

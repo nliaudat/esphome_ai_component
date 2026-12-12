@@ -39,13 +39,22 @@ bool TFLiteCoordinator::load_model() {
 
 void TFLiteCoordinator::unload_model(bool reset_config) {
   std::lock_guard<std::mutex> lock(this->model_mutex_);
-  if (this->tflite_ != nullptr) {
-    this->tflite_->unload_model(reset_config);
+  if (this->tflite_ != nullptr && this->tflite_->unload_model(reset_config)) {
+    this->model_spec_ = {};
   }
 }
 
 bool TFLiteCoordinator::is_model_loaded() const {
   return this->tflite_ != nullptr && this->tflite_->is_model_loaded();
+}
+
+tflite_micro_runtime::ModelSpec TFLiteCoordinator::get_model_spec() const {
+  if (!this->is_model_loaded()) {
+    this->model_spec_ = {};
+  } else if (const auto spec = this->tflite_->get_model_spec(); spec.input_width > 0) {
+    this->model_spec_ = spec;
+  }
+  return this->model_spec_;
 }
 
 bool TFLiteCoordinator::process_model_result(const ProcessResult &result, float *value, float *confidence) {

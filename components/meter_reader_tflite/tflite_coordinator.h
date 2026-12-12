@@ -84,10 +84,10 @@ class TFLiteCoordinator {
     const auto *t = this->tflite_;
     return t ? t->get_arena_stats().used_bytes : 0;
   }
-  tflite_micro_runtime::ModelSpec get_model_spec() const {
-    const auto *t = this->tflite_;
-    return t ? t->get_model_spec() : tflite_micro_runtime::ModelSpec{};
-  }
+  /// @brief Input spec of the loaded model; all defaults when none is loaded.
+  /// The runtime reports an empty spec to the main loop while the inference task
+  /// runs the model, so the last one read is returned then. Main loop only.
+  tflite_micro_runtime::ModelSpec get_model_spec() const;
   tflite_micro_runtime::ArenaStats get_arena_stats() const {
     const auto *t = this->tflite_;
     return t ? t->get_arena_stats() : tflite_micro_runtime::ArenaStats{};
@@ -111,6 +111,8 @@ class TFLiteCoordinator {
   // Pointer to the externally-owned TFLiteMicroHelper (owned by tflite_micro_runtime)
   tflite_micro_runtime::TFLiteMicroHelper *tflite_{nullptr};
   mutable std::mutex model_mutex_;
+  // Read without model_mutex_, which the inference task holds while it runs.
+  mutable tflite_micro_runtime::ModelSpec model_spec_{};
 };
 
 }  // namespace meter_reader_tflite
