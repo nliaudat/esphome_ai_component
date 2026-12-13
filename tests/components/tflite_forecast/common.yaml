@@ -1,0 +1,57 @@
+# ESPHome build test: tflite_forecast (common)
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+wifi:
+  ssid: "test"
+  password: "testtest"
+
+api:
+
+time:
+  - platform: homeassistant
+    id: test_time
+    timezone: Europe/Zurich
+
+sensor:
+  - platform: template
+    id: test_room
+  - platform: template
+    id: test_target
+  - platform: template
+    id: test_outdoor
+  - platform: template
+    id: test_solar
+
+tflite_forecast:
+  - id: test_forecast
+    model: ../../../samples/models/forecast.tflite
+    room: test_room
+    target: test_target
+    outdoor: test_outdoor
+    solar: test_solar
+    time_id: test_time
+    require_api_connection: true
+    history_hours:
+      name: "Test Forecast History"
+    outputs:
+      - hours: 1
+        name: "Test Forecast 1 h"
+      - hours: 6
+        name: "Test Forecast 6 h Change"
+        value: change
+  # A second entry, with the model compressed
+  - id: test_forecast_compressed
+    model: ../../../samples/models/forecast.tflite
+    compressed: true
+    room: test_room
+    target: test_target
+    outdoor: test_outdoor
+    solar: test_solar
+    time_id: test_time
+    outputs:
+      - hours: 48
+        name: "Test Forecast 48 h"
