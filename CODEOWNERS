@@ -9,6 +9,7 @@
 /components/esp32_camera_utils/    @nliaudat
 /components/flash_light_controller/ @nliaudat
 /components/data_collector/        @nliaudat
+/components/tflite_forecast/       @nliaudat
 
 # Alpha components
 /components/ssocr_reader/          @nliaudat

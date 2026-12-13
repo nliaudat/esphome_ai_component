@@ -1,0 +1,13 @@
+# ESPHome build test: tflite_forecast on ESP32-S3 (ESP-IDF)
+esphome:
+  name: test-forecast-esp32s3
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+<<: !include common.yaml

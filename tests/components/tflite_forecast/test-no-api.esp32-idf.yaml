@@ -1,0 +1,47 @@
+# ESPHome build test: tflite_forecast without api, so USE_API is not defined
+esphome:
+  name: test-forecast-no-api
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+wifi:
+  ssid: "test"
+  password: "testtest"
+
+time:
+  - platform: sntp
+    id: test_time
+    timezone: Europe/Zurich
+
+sensor:
+  - platform: template
+    id: test_room
+  - platform: template
+    id: test_target
+  - platform: template
+    id: test_outdoor
+  - platform: template
+    id: test_solar
+
+tflite_forecast:
+  - id: test_forecast
+    model: ../../../samples/models/forecast.tflite
+    room: test_room
+    target: test_target
+    outdoor: test_outdoor
+    solar: test_solar
+    time_id: test_time
+    outputs:
+      - hours: 1
+        name: "Test Forecast 1 h"
