@@ -173,7 +173,11 @@ Component rules are categorized by **role** --- the functionality a component pr
 
 **Applies to any component that** includes `tensorflow/lite/*` headers, depends on `tflite_micro_runtime`, or uses `TfLiteTensor`/`MicroInterpreter`.
 
-**Model configuration (split-component rule):** a model is declared ONCE in a `tflite_micro_runtime:` YAML entry (`model:`, `tensor_arena_size:`, `debug:`), and consumers reference that entry by ID (`model: <runtime_id>`). Consumers MUST NOT emit model codegen (`set_model()`, `set_tensor_arena_size()`, `RawExpression` paths) — the runtime owns loading; consumers only hold a `tflite_micro_runtime::TFLiteMicroHelper*` and call `load_model()` / `run_inference()`.
+**Model configuration:** a model is declared ONCE, in one of two forms:
+- **Model kind** (`tflite_image`, `tflite_tabular`, `tflite_forecast`, ...): the component's own entry takes `model:` and the other `PER_MODEL_SCHEMA` options, and its `to_code()` calls `declare_model()`, which creates the `TFLiteMicroHelper`.
+- **Shared runtime** (`meter_reader_tflite`): the model is declared in a `tflite_micro_runtime:` entry, and the consumer references that entry by ID (`model: <runtime_id>`).
+
+In both forms, consumers MUST NOT emit their own model codegen (`set_model()`, `set_tensor_arena_size()`, `RawExpression` paths). The runtime owns loading; consumers only hold a `tflite_micro_runtime::TFLiteMicroHelper*` and call `load_model()`, `run()` or `run_inference()`.
 
 **✅ REQUIRED:**
 - **Tensor arena** MUST be user-configurable (YAML or codegen), with reasonable defaults per target: 512KB (ESP32), 768KB (ESP32-S3)

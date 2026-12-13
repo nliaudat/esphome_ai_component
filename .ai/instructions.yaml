@@ -70,7 +70,7 @@ components:
     description: "SHARED --- TFLite runtime wrapper (split series: runtime + model_loader + model_debug)"
     source: "external component, esphome PRs #21282-#21287, #23037, #23267"
     used_by: [meter_reader_tflite]
-    note: "Model declared once in the runtime YAML entry; consumers reference it by ID"
+    note: "Model declared once: by a model kind via declare_model(), or in a runtime entry referenced by ID"
   flash_light_controller:
     status: active
     description: "SHARED --- Illumination timing"
@@ -116,7 +116,7 @@ universal:
 # =============================================================================
 tflite_consumer:
   detection: ["includes tensorflow/lite/* headers", "depends on tflite_micro_runtime", "uses TfLiteTensor or MicroInterpreter"]
-  model_config: "Declared ONCE in a `tflite_micro_runtime:` entry (model:, tensor_arena_size:, debug:); consumers reference it by ID and MUST NOT emit model codegen (set_model/set_tensor_arena_size/RawExpression model paths)"
+  model_config: "Declared ONCE: a model kind takes model: in its own entry and calls declare_model(), or a consumer references a `tflite_micro_runtime:` entry by ID (meter_reader_tflite). Consumers MUST NOT emit their own model codegen (set_model/set_tensor_arena_size/RawExpression model paths)"
   required:
     - "Tensor arena user-configurable: 512KB (ESP32), 768KB (ESP32-S3)"
     - "PSRAM-aware arena via MemoryManager::allocate_tensor_arena() using heap_caps_aligned_alloc()"
