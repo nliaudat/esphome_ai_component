@@ -17,10 +17,10 @@ static constexpr size_t HORIZON_COUNT = sizeof(HORIZON_HOURS) / sizeof(HORIZON_H
 
 /// The present values of the four signals. NaN for one that is missing.
 struct Readings {
-  float room;     // °C
-  float target;   // °C
-  float outdoor;  // °C
-  float solar;    // W/m²
+  float room;     // deg C
+  float target;   // deg C
+  float outdoor;  // deg C
+  float solar;    // W/m^2
 };
 
 enum class FeatureStatus {
@@ -109,8 +109,8 @@ class ForecastHistory {
   static constexpr int TARGET = 1;
   static constexpr int OUTDOOR = 2;
   static constexpr int SOLAR = 3;
-  static constexpr float ROOM_LEVEL = 21.0f;    // °C the present room temperature is measured from
-  static constexpr float SOLAR_SCALE = 500.0f;  // W/m²
+  static constexpr float ROOM_LEVEL = 21.0f;    // deg C the present room temperature is measured from
+  static constexpr float SOLAR_SCALE = 500.0f;  // W/m^2
 
   /// The average stored @p steps steps before the newest one.
   float ago_(int steps, int signal) const { return this->data_[(this->head_ - steps + STEPS) % STEPS][signal]; }

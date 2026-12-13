@@ -19,7 +19,7 @@ class ForecastDecoder final : public tflite_output_processor::OutputDecoder {
  public:
   bool decode(TfLiteTensor *const *outputs, size_t count) override;
 
-  /// The change, in °C, of output @p index of the latest successful run.
+  /// The change, in deg C, of output @p index of the latest successful run.
   float change(size_t index) const { return this->changes_[index]; }
 
  protected:

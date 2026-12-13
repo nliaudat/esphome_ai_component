@@ -1,8 +1,11 @@
-// PC test of forecast_history.h, run by test_forecast_history.py. It checks the history rules and prints
-// the inputs of the "constant history" case of forecast-test-vectors.json.
+// PC test of forecast_history.h, run by test_forecast_history.py. It checks the history rules and the
+// lags and windows of a changing history, and prints the inputs of the "constant history" case of
+// forecast-test-vectors.json.
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 #include "forecast_history.h"
 
@@ -34,7 +37,49 @@ static Status status(const ForecastHistory &history) {
   return history.features(12.0f, 15, out);
 }
 
+// The averages of step number @p k of a changing history, each signal with its own slope.
+static Readings ramp(int k) { return {10.0f + 0.01f * k, 15.0f + 0.005f * k, -5.0f + 0.02f * k, 100.0f + k}; }
+
+// One step whose readings change from minute to minute and average to ramp(k).
+static void ramp_step(ForecastHistory &history, int k) {
+  const Readings mean = ramp(k);
+  for (int minute = -7; minute <= 7; minute++) {
+    const float offset = 0.1f * minute;
+    history.add({mean.room + offset, mean.target + offset, mean.outdoor + offset, mean.solar + offset});
+  }
+  history.close_step();
+}
+
+// The lags and windows after @p steps steps of the changing history. On a straight line, the average
+// of a window is the value at its middle.
+static void check_changing_history(int steps) {
+  ForecastHistory history;
+  for (int k = 0; k < steps; k++)
+    ramp_step(history, k);
+  const Readings now{18.0f, 19.0f, 4.0f, 250.0f};
+  history.add(now);
+  float out[FEATURE_COUNT];
+  CHECK(history.features(12.0f, 15, out) == Status::FEATURE_STATUS_OK);
+
+  const int newest = steps - 1;
+  size_t n = 4;  // after the four present values
+  for (const int hours : {1, 3, 6, 12, 24, 48})
+    CHECK(std::fabs(out[n++] - (ramp(newest - hours * 4).room - now.room)) < 1e-3f);
+  const int windows[][2] = {{0, 3}, {3, 12}, {12, 24}, {24, 48}};
+  for (const auto &window : windows) {
+    // Steps window[0] * 4 to window[1] * 4 - 1 ago; their middle can fall between two steps.
+    const float middle = newest - (window[0] * 4 + window[1] * 4 - 1) / 2.0f;
+    CHECK(std::fabs(out[n++] - (10.0f + 0.01f * middle - now.room)) < 1e-3f);
+    CHECK(std::fabs(out[n++] - (15.0f + 0.005f * middle - now.room)) < 1e-3f);
+    CHECK(std::fabs(out[n++] - (-5.0f + 0.02f * middle - now.room)) < 1e-3f);
+    CHECK(std::fabs(out[n++] - (100.0f + middle) / 500.0f) < 1e-4f);
+  }
+}
+
 int main() {
+  check_changing_history(ForecastHistory::STEPS);          // just filled
+  check_changing_history(3 * ForecastHistory::STEPS + 7);  // after the ring buffer has wrapped
+
   ForecastHistory history;
   CHECK(history.hours_filled() == 0);
   CHECK(status(history) == Status::FEATURE_STATUS_MISSING_READING);

@@ -68,7 +68,7 @@ def _check_model(cases: list[dict]) -> None:
         outputs = interpreter.get_tensor(output_index)[0]
         worst = np.abs(outputs - np.array(case["outputs"])).max()
         assert worst < 0.001, f"{case['name']}: the outputs differ by {worst}"
-    print(f"model: {len(cases)} cases within 0.001 °C")
+    print(f"model: {len(cases)} cases within 0.001 deg C")
 
 
 def main() -> None:
@@ -80,10 +80,10 @@ def main() -> None:
     inputs = _constant_history_inputs()
     assert len(inputs) == len(constant["inputs"])
     for name, value, expected in zip(
-        vectors["input_names"], inputs, constant["inputs"]
+        vectors["input_names"], inputs, constant["inputs"], strict=True
     ):
         assert abs(value - expected) < 1e-4, f"{name}: {value}, expected {expected}"
-    print("history: rules and constant history inputs match")
+    print("history: rules, changing history and constant history inputs match")
 
     _check_model(vectors["cases"])
 
