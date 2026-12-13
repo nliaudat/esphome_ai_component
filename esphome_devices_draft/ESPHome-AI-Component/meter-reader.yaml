@@ -1,6 +1,10 @@
 # Camera pins are those of the AI-Thinker ESP32-CAM. Change them for another board.
 esphome:
   min_version: 2026.12.0
+  on_boot:
+    priority: -100  # after the meter reader is set up
+    then:
+      - lambda: id(my_meter_reader).set_crop_zones(id(my_zones));
 
 external_components:
   - source: github://nliaudat/esphome_ai_component
@@ -65,7 +69,6 @@ meter_reader_tflite:
   camera_id: my_camera
   update_interval: 60s
   confidence_threshold: 0.85
-  crop_zones_global: my_zones
   value_sensor: my_value_sensor
   confidence_sensor: my_confidence_sensor
 
