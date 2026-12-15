@@ -105,7 +105,11 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome).
 | `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | Keypoints |
 | `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | Feature vectors |
 | `tflite_text` | [#23114](https://github.com/esphome/esphome/pull/23114), [#23386](https://github.com/esphome/esphome/pull/23386) | Text; on-device WordPiece tokenizer |
-| `tflite_audio` | [#23115](https://github.com/esphome/esphome/pull/23115), [#23647](https://github.com/esphome/esphome/pull/23647) | Streaming audio; manifest tuning values (#23647 *not included*) |
+| `tflite_audio_window` | [#24316](https://github.com/esphome/esphome/pull/24316) | Detection window and model input window |
+| `tflite_audio_engine` | [#24317](https://github.com/esphome/esphome/pull/24317) | Shared audio capture and feature extraction |
+| `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | Wake word detection with streaming and windowed models |
+| `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `micro_wake_word` drop-in on `tflite_audio` |
+| `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | Room temperature forecast |
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
