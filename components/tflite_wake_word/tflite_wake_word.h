@@ -2,7 +2,8 @@
 
 #include "esphome/core/defines.h"
 
-#ifdef USE_ESP32
+// ESP_PLATFORM: host builds define the runtime but not the audio frontend that tflite_audio needs.
+#if defined(USE_TFLITE_MICRO_HELPER) && defined(ESP_PLATFORM)
 
 #include "esphome/components/tflite_audio/tflite_audio.h"
 
@@ -16,10 +17,6 @@
 #include <vector>
 
 /// Wake word detection with micro_wake_word's YAML and model manifests, on tflite_audio and the shared runtime.
-///
-/// Each model, and the voice activity model that gates them, is a tflite_audio detector; one tflite_audio engine
-/// captures the audio and computes the features for all of them. A separate component from ESPHome's
-/// micro_wake_word, so voice_assistant starts from an on_wake_word_detected automation, not its micro_wake_word link.
 namespace esphome::tflite_wake_word {
 
 /// A detection, for C++ callbacks. The string pointers are only valid during the call.
@@ -53,7 +50,7 @@ class WakeWordModel {
 
   bool get_internal_only() const { return this->internal_only_; }
 
-  // Quantized probability cutoffs mapping 0.0 - 1.0 to 0 - 255
+  /// Quantized probability cutoffs, mapping 0.0 - 1.0 to 0 - 255
   uint8_t get_default_probability_cutoff() const { return this->default_probability_cutoff_; }
   uint8_t get_probability_cutoff() const { return this->detector_->get_probability_cutoff(); }
   void set_probability_cutoff(uint8_t cutoff) { this->detector_->set_probability_cutoff(cutoff); }
@@ -91,25 +88,24 @@ class TFLiteWakeWord final : public Component {
 
   Trigger<std::string> *get_wake_word_detected_trigger() { return &this->wake_word_detected_trigger_; }
 
+  /// Code generation calls this once, before adding the models.
+  void init_wake_word_models(size_t count) { this->wake_word_models_.init(count); }
   /// The event's string pointers are only valid during the call.
   template<typename F> void add_on_wake_word_detected_callback(F &&callback) {
     this->wake_word_detected_callback_.add(std::forward<F>(callback));
   }
 
   void add_wake_word_model(WakeWordModel *model) { this->wake_word_models_.push_back(model); }
+  void set_vad_model(tflite_audio::TFLiteAudio *vad_model) { this->vad_model_ = vad_model; }
 
   /// Returns the wake word model with the given id, or nullptr if none matches.
   WakeWordModel *get_model_by_id(const std::string &model_id);
 
-#ifdef USE_TFLITE_WAKE_WORD_VAD
-  void set_vad_model(tflite_audio::TFLiteAudio *vad_model) { this->vad_model_ = vad_model; }
-
   /// Whether the voice activity model currently hears speech.
-  bool get_vad_state() { return this->vad_model_->is_above_cutoff(); }
+  bool get_vad_state() { return this->vad_model_ != nullptr && this->vad_model_->is_above_cutoff(); }
 
   /// A disabled VAD model stops listening and lets every detection through.
   void set_vad_enabled(bool enabled) { this->vad_enabled_ = enabled; }
-#endif
 
   /// The wake words that are not internal, to list or to enable and disable from a lambda.
   std::vector<WakeWordModel *> get_wake_words();
@@ -121,13 +117,10 @@ class TFLiteWakeWord final : public Component {
 
   Trigger<std::string> wake_word_detected_trigger_;
   CallbackManager<void(const DetectionEvent &)> wake_word_detected_callback_;
-  std::vector<WakeWordModel *> wake_word_models_;
-
-#ifdef USE_TFLITE_WAKE_WORD_VAD
+  FixedVector<WakeWordModel *> wake_word_models_;
   tflite_audio::TFLiteAudio *vad_model_{nullptr};
   bool vad_enabled_{true};
   bool vad_listening_{false};
-#endif
 
   // The last start() or stop() request
   bool want_running_{false};
@@ -136,4 +129,4 @@ class TFLiteWakeWord final : public Component {
 
 }  // namespace esphome::tflite_wake_word
 
-#endif  // USE_ESP32
+#endif  // USE_TFLITE_MICRO_HELPER && ESP_PLATFORM

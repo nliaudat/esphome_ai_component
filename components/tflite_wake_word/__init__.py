@@ -1,13 +1,8 @@
 """Wake word detection on tflite_audio, with micro_wake_word's YAML and manifests.
 
-The schema, model manifests (v1/v2, names, git, http, local), voice activity
-model and actions are those of ESPHome's micro_wake_word, under the
-tflite_wake_word name, with the multi-class and non-streaming models of
-esphome/esphome#23387. Each model runs as a tflite_audio detector on the shared
-tflite_micro_runtime stack (esp-tflite-micro 1.4.4, the shared invoke lock),
-and one tflite_audio engine captures the audio and computes the features for
-all of them. It is a separate component, so ESPHome's micro_wake_word and its
-voice_assistant link are left alone.
+The schema, manifests, voice activity model and actions are those of ESPHome's micro_wake_word, with the
+multi-class and non-streaming models of esphome/esphome#23387. Each model is a tflite_audio detector on the
+shared tflite_micro_runtime, and one tflite_audio engine captures the audio and computes their features.
 """
 
 import hashlib
@@ -20,30 +15,6 @@ from urllib.parse import urljoin
 from esphome import automation, external_files, git
 from esphome.bundle import add_bundle_file
 import esphome.codegen as cg
-from esphome.components import esp32, microphone, ota, psram
-from esphome.components.http_request import validate_url
-from esphome.components.tflite_audio import (
-    CONF_INFERENCE_INTERVAL,
-    CONF_OUTPUT_INDEX,
-    CONF_PREFER_INTERNAL_RAM,
-    CONF_RING_BUFFER_DURATION,
-    CONF_TASK_CORE,
-    FEATURES_STEP_RANGE,
-    RING_BUFFER_DURATION_SCHEMA,
-    SLIDING_WINDOW_RANGE,
-    AudioEngine,
-    TFLiteAudio,
-    validate_model_io,
-    validate_task_core,
-)
-from esphome.components.tflite_micro_runtime import (
-    declare_model,
-    final_validate as runtime_final_validate,
-)
-from esphome.components.tflite_micro_runtime.schema import (
-    CONF_COMPRESSED,
-    TENSOR_ARENA_SIZE_SCHEMA,
-)
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_DEBUG,
@@ -67,6 +38,36 @@ from esphome.const import (
 from esphome.core import CORE
 from esphome.types import ConfigType
 
+from .. import microphone, psram
+from ..http_request import validate_url
+from ..tflite_audio import (
+    CONF_INFERENCE_INTERVAL,
+    CONF_OUTPUT_INDEX,
+    CONF_PREFER_INTERNAL_RAM,
+    CONF_PROBABILITY_CUTOFF,
+    CONF_SLIDING_WINDOW_SIZE,
+    CONF_STOP_AFTER_DETECTION,
+    SLIDING_WINDOW_RANGE,
+    TFLiteAudio,
+    validate_model_io,
+)
+from ..tflite_audio_engine import (
+    CONF_ENGINE_ID,
+    CONF_RING_BUFFER_DURATION,
+    CONF_TASK_CORE,
+    FEATURES_STEP_RANGE,
+    RING_BUFFER_DURATION_SCHEMA,
+    AudioEngine,
+    setup_engine,
+    validate_task_core,
+)
+from ..tflite_micro_runtime import (
+    CONF_TENSOR_ARENA_SIZE,
+    declare_model,
+    final_validate as runtime_final_validate,
+)
+from ..tflite_micro_runtime.schema import CONF_COMPRESSED, TENSOR_ARENA_SIZE_SCHEMA
+
 _LOGGER = logging.getLogger(__name__)
 
 AUTO_LOAD = ["ring_buffer", "tflite_audio", "tflite_micro_runtime"]
@@ -75,18 +76,12 @@ DEPENDENCIES = ["microphone"]
 
 DOMAIN = "tflite_wake_word"
 
-
 CONF_DETECTOR_ID = "detector_id"
-CONF_ENGINE_ID = "engine_id"
-
 CONF_FEATURE_STEP_SIZE = "feature_step_size"
 CONF_MODELS = "models"
+# esphome.components.const has this key only after 2026.12
 CONF_ON_WAKE_WORD_DETECTED = "on_wake_word_detected"
-CONF_PROBABILITY_CUTOFF = "probability_cutoff"
 CONF_SLIDING_WINDOW_AVERAGE_SIZE = "sliding_window_average_size"
-CONF_SLIDING_WINDOW_SIZE = "sliding_window_size"
-CONF_STOP_AFTER_DETECTION = "stop_after_detection"
-CONF_TENSOR_ARENA_SIZE = "tensor_arena_size"
 CONF_VAD = "vad"
 
 TYPE_HTTP = "http"
@@ -234,9 +229,8 @@ def _validate_manifest_version(manifest_data):
 
 HTTP_SCHEMA = cv.Schema(
     {
-        # validate_url only accepts http(s); the shorthand validator relies
-        # on this branch rejecting git shorthands ("github://...") so they
-        # fall through to the git branch.
+        # validate_url only accepts http(s), so git shorthands ("github://...") are
+        # rejected here and fall through to the git branch.
         cv.Required(CONF_URL): validate_url,
     }
 )
@@ -283,10 +277,7 @@ LOCAL_SCHEMA = cv.All(
 )
 
 
-# Bare model names in the official model repository ("okay_nabu"). Must not
-# overlap with local paths, http(s) urls, or git shorthands
-# ("github://user/repo/file.json@ref"), which the shorthand validator tries
-# next; anything containing "/", ":" or "@" is not a model name.
+# Bare model names in the official repository ("okay_nabu"); a "/", ":" or "@" marks a path, url or git shorthand
 _MODEL_NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
 
 
@@ -312,22 +303,18 @@ def _validate_source_shorthand(value):
     if not isinstance(value, str):
         raise cv.Invalid("Shorthand only for strings")
 
-    try:  # Test for model name
-        return _validate_source_model_name(value)
-    except cv.Invalid:
-        pass
-
-    try:  # Test for local path
-        return MODEL_SOURCE_SCHEMA({CONF_TYPE: TYPE_LOCAL, CONF_PATH: value})
-    except cv.Invalid:
-        pass
-
-    try:  # Test for http url
+    # The shape of the value picks one source, so that the reason it is rejected is reported.
+    if value.startswith(("http://", "https://")):
         return MODEL_SOURCE_SCHEMA({CONF_TYPE: TYPE_HTTP, CONF_URL: value})
-    except cv.Invalid:
-        pass
+    if "://" not in value:
+        if _MODEL_NAME_RE.fullmatch(value) and not value.endswith(".json"):
+            return _validate_source_model_name(value)
+        return MODEL_SOURCE_SCHEMA({CONF_TYPE: TYPE_LOCAL, CONF_PATH: value})
 
-    git_file = git.GitFile.from_shorthand(value)
+    try:
+        git_file = git.GitFile.from_shorthand(value)
+    except ValueError as err:
+        raise cv.Invalid(str(err)) from err
 
     conf = {
         CONF_TYPE: TYPE_GIT,
@@ -336,30 +323,27 @@ def _validate_source_shorthand(value):
     }
     if git_file.ref:
         conf[CONF_REF] = git_file.ref
-
-    try:
-        return MODEL_SOURCE_SCHEMA(conf)
-    except cv.Invalid as e:
-        raise cv.Invalid(
-            f"Could not find file '{git_file.filename}' in the repository. Please make sure it exists."
-        ) from e
+    return MODEL_SOURCE_SCHEMA(conf)
 
 
-MODEL_SOURCE_SCHEMA = cv.Any(
-    _validate_source_shorthand,
-    cv.typed_schema(
-        {
-            TYPE_GIT: GIT_SCHEMA,
-            TYPE_LOCAL: LOCAL_SCHEMA,
-            TYPE_HTTP: HTTP_SCHEMA,
-        }
-    ),
-    msg="Not a valid model name, local path, http(s) url, or github shorthand",
+_TYPED_SOURCE_SCHEMA = cv.typed_schema(
+    {
+        TYPE_GIT: GIT_SCHEMA,
+        TYPE_LOCAL: LOCAL_SCHEMA,
+        TYPE_HTTP: HTTP_SCHEMA,
+    }
 )
+
+
+def MODEL_SOURCE_SCHEMA(value):
+    """A shorthand string or a mapping with a type. Not cv.Any, which would hide why it is rejected."""
+    if isinstance(value, str):
+        return _validate_source_shorthand(value)
+    return _TYPED_SOURCE_SCHEMA(value)
+
 
 _BASE_MODEL_SCHEMA = cv.Schema(
     {
-        cv.GenerateID(CONF_ID): cv.declare_id(WakeWordModel),
         cv.Optional(CONF_MODEL): MODEL_SOURCE_SCHEMA,
         cv.Optional(CONF_PROBABILITY_CUTOFF): cv.percentage,
         cv.Optional(CONF_SLIDING_WINDOW_SIZE): SLIDING_WINDOW_RANGE,
@@ -372,6 +356,10 @@ _BASE_MODEL_SCHEMA = cv.Schema(
 
 MODEL_SCHEMA = _BASE_MODEL_SCHEMA.extend(
     {
+        # The voice activity model has no id, so no action can name it
+        cv.GenerateID(CONF_ID): cv.declare_id(WakeWordModel),
+        # The VAD model has a default; a wake word does not
+        cv.Required(CONF_MODEL): MODEL_SOURCE_SCHEMA,
         # The class to detect, for a model with several output classes
         cv.Optional(CONF_OUTPUT_INDEX, default=0): cv.int_range(min=0, max=255),
         # Feature slices between two inferences of a model without internal state
@@ -393,8 +381,7 @@ VAD_MODEL_SCHEMA = _BASE_MODEL_SCHEMA.extend(
 
 
 def _maybe_empty_vad_schema(value):
-    # Idea borrowed from uart/__init__.py's ``maybe_empty_debug`` function. Accessed 2 July 2024.
-    # Loads a default VAD model without any parameters overridden.
+    # A default VAD model, with nothing overridden
     if value is None:
         value = {}
     return VAD_MODEL_SCHEMA(value)
@@ -474,8 +461,9 @@ CONFIG_SCHEMA = cv.All(
                 min_channels=1,
                 max_channels=1,
             ),
-            cv.Optional(CONF_MODELS, default=[]): cv.ensure_list(
-                cv.maybe_simple_value(MODEL_SCHEMA, key=CONF_MODEL)
+            cv.Required(CONF_MODELS): cv.All(
+                cv.ensure_list(cv.maybe_simple_value(MODEL_SCHEMA, key=CONF_MODEL)),
+                cv.Length(min=1),
             ),
             cv.Optional(CONF_ON_WAKE_WORD_DETECTED): automation.validate_automation(
                 single=True
@@ -515,7 +503,9 @@ def _load_model_data(manifest_path: Path):
 
     model_path = manifest_path.parent / manifest[CONF_MODEL]
     if not model_path.is_file():
-        raise cv.Invalid(f"Model file {model_path} named by {manifest_path} does not exist")
+        raise cv.Invalid(
+            f"Model file {model_path} named by {manifest_path} does not exist"
+        )
 
     if manifest.get(KEY_VERSION) == 1:
         manifest = _convert_manifest_v1_to_v2(manifest)
@@ -555,9 +545,7 @@ def _model_entries(config: ConfigType) -> list[ConfigType]:
 
 def _runtime_config(model_parameters: ConfigType) -> ConfigType:
     """The tflite_micro_runtime entry of one model: its file, data id and arena seed."""
-    manifest, model_path = _model_config_to_manifest_data(
-        model_parameters[CONF_MODEL]
-    )
+    manifest, model_path = _model_config_to_manifest_data(model_parameters[CONF_MODEL])
     return {
         CONF_ID: model_parameters[CONF_DETECTOR_ID],
         CONF_MODEL: {CONF_TYPE: TYPE_LOCAL, CONF_PATH: str(model_path)},
@@ -573,7 +561,11 @@ def _models_validate(config: ConfigType) -> ConfigType:
     for model_parameters in _model_entries(config):
         runtime_config = _runtime_config(model_parameters)
         model_path = Path(runtime_config[CONF_MODEL][CONF_PATH])
-        validate_model_io(model_path, model_parameters.get(CONF_OUTPUT_INDEX, 0))
+        validate_model_io(
+            model_path,
+            model_parameters.get(CONF_OUTPUT_INDEX, 0),
+            model_parameters.get(CONF_INFERENCE_INTERVAL),
+        )
         runtime_final_validate(runtime_config)
     return config
 
@@ -581,7 +573,6 @@ def _models_validate(config: ConfigType) -> ConfigType:
 def _feature_step_size_validate(config):
     features_step_size = None
 
-    # The VAD model reads the same feature engine, so its step has to match too.
     for model_parameters in _model_entries(config):
         model_config = model_parameters.get(CONF_MODEL)
         manifest, _ = _model_config_to_manifest_data(model_config)
@@ -655,25 +646,12 @@ async def to_code(config):
     cg.add_define("USE_TFLITE_WAKE_WORD")
 
     engine = cg.new_Pvariable(config[CONF_ENGINE_ID])
-    await cg.register_component(engine, {})
-    mic_source = await microphone.microphone_source_to_code(config[CONF_MICROPHONE])
-    cg.add(engine.set_microphone_source(mic_source))
-    if config[CONF_TASK_CORE] != -1:
-        cg.add(engine.set_task_core(config[CONF_TASK_CORE]))
-    if (ring_buffer_duration := config.get(CONF_RING_BUFFER_DURATION)) is not None:
-        cg.add(
-            engine.set_ring_buffer_duration_ms(
-                ring_buffer_duration.total_milliseconds
-            )
-        )
-    if config.get(CONF_TASK_STACK_IN_PSRAM):
-        cg.add(engine.set_task_stack_in_psram(True))
-        psram.request_external_task_stack()
-    ota.request_ota_state_listeners()
-    esp32.add_idf_component(name="esphome/esp-micro-speech-features", ref="1.2.3")
+    await setup_engine(engine, config, config.get(CONF_TASK_STACK_IN_PSRAM, False))
 
     entries = _model_entries(config)
     cg.add(engine.init_models(len(entries)))
+    # Every entry but the voice activity model is a wake word.
+    cg.add(var.init_wake_word_models(len(entries) - (CONF_VAD in config)))
 
     feature_step_size = 10
     vad_detector = None
