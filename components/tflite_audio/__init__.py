@@ -1,24 +1,10 @@
 """Wake word detection with a streaming model, on top of tflite_micro_runtime."""
 
+import logging
 from pathlib import Path
 
 from esphome import automation
 import esphome.codegen as cg
-from esphome.components import esp32, microphone, ota, psram
-from esphome.components.tflite_micro_runtime import (
-    CONF_ON_RESULT,
-    CONF_TENSOR_ARENA_SIZE,
-    PER_MODEL_SCHEMA,
-    TFLiteMicroHelper,
-    declare_model,
-    final_validate,
-)
-from esphome.components.tflite_micro_runtime.schema import TENSOR_ARENA_SIZE_SCHEMA
-from esphome.components.tflite_model_io.model_reader import read_model_io
-from esphome.components.tflite_model_source import (
-    resolve_model_manifest,
-    resolve_model_source,
-)
 import esphome.config_validation as cv
 from esphome.const import (
     CONF_BITS_PER_SAMPLE,
@@ -34,11 +20,43 @@ from esphome.core import CORE
 from esphome.helpers import fnv1a_32bit_hash
 from esphome.types import ConfigType
 
+from .. import microphone, psram
+from ..tflite_audio_engine import (
+    CONF_ENGINE_ID,
+    CONF_FEATURES_STEP_SIZE,
+    CONF_RING_BUFFER_DURATION,
+    CONF_TASK_CORE,
+    DEFAULT_RING_BUFFER_DURATION,
+    FEATURE_COUNT,
+    FEATURES_STEP_RANGE,
+    RING_BUFFER_DURATION_SCHEMA,
+    AudioEngine,
+    setup_engine,
+    validate_task_core,
+)
+from ..tflite_micro_runtime import (
+    CONF_ON_RESULT,
+    CONF_TENSOR_ARENA_SIZE,
+    PER_MODEL_SCHEMA,
+    TFLiteMicroHelper,
+    declare_model,
+    final_validate,
+)
+from ..tflite_micro_runtime.schema import TENSOR_ARENA_SIZE_SCHEMA
+from ..tflite_model_io.model_reader import read_model_io, read_model_operators
+from ..tflite_model_source import resolve_model_manifest, resolve_model_source
+
+_LOGGER = logging.getLogger(__name__)
+
 CODEOWNERS = ["@nliaudat"]
 DOMAIN = "tflite_audio"
 
 # The runtime is loaded for the model; only this component appears in the YAML.
-AUTO_LOAD = ["ring_buffer", "tflite_micro_runtime"]
+AUTO_LOAD = [
+    "tflite_audio_engine",
+    "tflite_audio_window",
+    "tflite_micro_runtime",
+]
 DEPENDENCIES = ["microphone"]
 MULTI_CONF = True
 # Other components load it for its engine, without an entry of their own.
@@ -47,30 +65,17 @@ MULTI_CONF_NO_DEFAULT = True
 # Streaming state and resource tensors are not part of the model, so the
 # generic estimator cannot size an audio arena.
 AUDIO_DEFAULT_TENSOR_ARENA_SIZE = 100 * 1024
-# Spectrogram features per slice, as in tflite_audio.h.
-FEATURE_COUNT = 40
 # The slices of one model input are counted in 8 bits.
 MAX_SLICES = 255
 
-CONF_ENGINE_ID = "engine_id"
-CONF_FEATURES_STEP_SIZE = "features_step_size"
 CONF_INFERENCE_INTERVAL = "inference_interval"
 CONF_OUTPUT_INDEX = "output_index"
 CONF_ON_DETECTION = "on_detection"
 CONF_PREFER_INTERNAL_RAM = "prefer_internal_ram"
 CONF_PROBABILITY_CUTOFF = "probability_cutoff"
-CONF_RING_BUFFER_DURATION = "ring_buffer_duration"
 CONF_SLIDING_WINDOW_SIZE = "sliding_window_size"
 CONF_STOP_AFTER_DETECTION = "stop_after_detection"
-CONF_TASK_CORE = "task_core"
 CONF_WAKE_WORD = "wake_word"
-
-# The capture buffer holds at least one feature window and at most a second of audio
-DEFAULT_RING_BUFFER_DURATION = cv.TimePeriod(milliseconds=120)
-RING_BUFFER_DURATION_SCHEMA = cv.All(
-    cv.positive_time_period_milliseconds,
-    cv.Range(min=DEFAULT_RING_BUFFER_DURATION, max=cv.TimePeriod(seconds=1)),
-)
 
 TUNING_DEFAULTS = {
     CONF_PROBABILITY_CUTOFF: 0.9,
@@ -80,7 +85,6 @@ TUNING_DEFAULTS = {
 V1_MANIFEST_VALUES = {CONF_FEATURES_STEP_SIZE: 20, CONF_TENSOR_ARENA_SIZE: 45672}
 
 SLIDING_WINDOW_RANGE = cv.int_range(min=1, max=255)
-FEATURES_STEP_RANGE = cv.int_range(min=1, max=30)
 MANIFEST_KEYS = {
     "probability_cutoff": (CONF_PROBABILITY_CUTOFF, cv.float_range(min=0, max=1)),
     "sliding_window_size": (CONF_SLIDING_WINDOW_SIZE, SLIDING_WINDOW_RANGE),
@@ -101,7 +105,6 @@ MANIFEST_MICRO_SCHEMA = cv.Schema(
 tflite_audio_ns = cg.esphome_ns.namespace("tflite_audio")
 # The component extends the helper, so the runtime finds the entry's model.
 TFLiteAudio = tflite_audio_ns.class_("TFLiteAudio", TFLiteMicroHelper)
-AudioEngine = tflite_audio_ns.class_("AudioEngine", cg.Component)
 
 
 def manifest_values(manifest: dict) -> ConfigType:
@@ -170,13 +173,23 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
-def validate_model_io(model_path: Path, output_index: int = 0) -> None:
+def validate_model_io(
+    model_path: Path, output_index: int = 0, inference_interval: int | None = None
+) -> None:
     """Reject a model the detector cannot fill or read."""
     try:
         model_io = read_model_io(model_path)
+        # A streaming model keeps its history in variables, which this operator creates.
+        stateful = "VAR_HANDLE" in read_model_operators(model_path)
     except ValueError as err:
         raise cv.Invalid(str(err)) from err
     name = Path(str(model_path)).name
+    if stateful and inference_interval is not None:
+        raise cv.Invalid(
+            f"Model '{name}' is a streaming model, which keeps its own history; "
+            f"{CONF_INFERENCE_INTERVAL} would feed it slices it has already seen. "
+            f"Remove {CONF_INFERENCE_INTERVAL}"
+        )
     if len(model_io.inputs) != 1 or len(model_io.outputs) != 1:
         raise cv.Invalid(
             f"Model '{name}' declares {len(model_io.inputs)} inputs and "
@@ -195,6 +208,15 @@ def validate_model_io(model_path: Path, output_index: int = 0) -> None:
             f"Model '{name}' declares the input {spec.type} {shape}; a wake word "
             f"model needs int8 [1, 1-{MAX_SLICES} slices, {FEATURE_COUNT}]"
         )
+    # Valid, but probably not what was meant: the model never sees overlapping windows.
+    if not stateful and inference_interval is None and shape[1] > 1:
+        _LOGGER.warning(
+            "Model '%s' keeps no history of its own and takes %d slices at once; "
+            "without %s it only sees separate blocks of them",
+            name,
+            shape[1],
+            CONF_INFERENCE_INTERVAL,
+        )
     output = model_io.outputs[0]
     out_shape = list(output.shape)
     if (
@@ -207,31 +229,21 @@ def validate_model_io(model_path: Path, output_index: int = 0) -> None:
             f"Model '{name}' declares the output {output.type} {out_shape}; a wake "
             f"word model needs uint8 or int8 [1, N] with a class {output_index}"
         )
-
-
-def validate_task_core(config: ConfigType, domain: str = DOMAIN) -> ConfigType:
-    """Reject task_core: 1 where the chip or the sdkconfig has no second core."""
-    if config[CONF_TASK_CORE] != 1:
-        return config
-    esp32.only_on_variant(
-        supported=[
-            esp32.VARIANT_ESP32,
-            esp32.VARIANT_ESP32S3,
-            esp32.VARIANT_ESP32P4,
-            esp32.VARIANT_ESP32H4,
-            esp32.VARIANT_ESP32S31,
-        ],
-        msg_prefix=f"{domain} task_core: 1",
-    )(config)
-    if esp32.user_sdkconfig_bool("CONFIG_FREERTOS_UNICORE"):
-        raise cv.Invalid("task_core: 1 requires FreeRTOS dual-core mode")
-    return config
+    # The runtime reads the value as a probability, so no other scale works.
+    zero_point = -128 if output.type == "int8" else 0
+    if abs(output.scale - 1 / 256) >= 1e-6 or output.zero_point != zero_point:
+        raise cv.Invalid(
+            f"Model '{name}' quantizes its output with scale {output.scale} and zero "
+            f"point {output.zero_point}; a probability needs scale 1/256 and zero point {zero_point}"
+        )
 
 
 def _validate_model(config: ConfigType) -> ConfigType:
     final_validate(config)
     model_path, _ = resolve_model_source(config)
-    validate_model_io(model_path, config[CONF_OUTPUT_INDEX])
+    validate_model_io(
+        model_path, config[CONF_OUTPUT_INDEX], config.get(CONF_INFERENCE_INTERVAL)
+    )
     return config
 
 
@@ -246,7 +258,7 @@ FINAL_VALIDATE_SCHEMA = cv.All(
         },
         extra=cv.ALLOW_EXTRA,
     ),
-    validate_task_core,
+    lambda config: validate_task_core(config, DOMAIN),
     _validate_model,
 )
 
@@ -278,17 +290,8 @@ async def _engine_for(config: ConfigType) -> cg.MockObj:
     entries = [e for e in CORE.config[DOMAIN] if engine_key(e) == key]
     cg.add(engine.init_models(len(entries)))
     cg.add(engine.set_features_step_size(config[CONF_FEATURES_STEP_SIZE]))
-    if config[CONF_TASK_CORE] != -1:
-        cg.add(engine.set_task_core(config[CONF_TASK_CORE]))
-    if (duration := config.get(CONF_RING_BUFFER_DURATION)) is not None:
-        cg.add(engine.set_ring_buffer_duration_ms(duration.total_milliseconds))
-    if any(e.get(CONF_TASK_STACK_IN_PSRAM) for e in entries):
-        cg.add(engine.set_task_stack_in_psram(True))
-        psram.request_external_task_stack()
-    ota.request_ota_state_listeners()
-    await cg.register_component(engine, {})
-    mic_source = await microphone.microphone_source_to_code(config[CONF_MICROPHONE])
-    cg.add(engine.set_microphone_source(mic_source))
+    stack_in_psram = any(e.get(CONF_TASK_STACK_IN_PSRAM) for e in entries)
+    await setup_engine(engine, config, stack_in_psram)
     return engine
 
 
@@ -317,7 +320,6 @@ async def to_code(config: ConfigType) -> None:
     if config[CONF_PREFER_INTERNAL_RAM]:
         cg.add(var.set_arena_prefer_internal(True))
     cg.add(var.set_preference_key(fnv1a_32bit_hash(f"{DOMAIN} {config[CONF_ID]}")))
-    esp32.add_idf_component(name="esphome/esp-micro-speech-features", ref="1.2.3")
 
     if on_detected := config.get(CONF_ON_DETECTION):
         await automation.build_automation(
