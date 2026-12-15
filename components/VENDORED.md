@@ -6,7 +6,7 @@ configuration builds from this repository alone and does not change when a pull 
 updated.
 
 Each folder is the `esphome/components/<name>` folder of the pull request head listed below,
-copied on 2026-12-10. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
+copied on 2026-12-10 and updated on 2026-12-15. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
 
 | Component | Pull request | Commit |
 |---|---|---|
@@ -14,27 +14,31 @@ copied on 2026-12-10. The copies build on ESPHome **2026.12.0** (tested on 2026.
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `20f800211020` |
 | `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `be6ec34d5073` |
 | `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `5ffdf2fedda3` |
-| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `f77f2030202c` |
+| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `4273a271c198` |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `8662d4e26fb2` |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `008a7c6e209f` |
-| `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `0d16bf97a26a` |
-| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `a5d22bd4662a` |
+| `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `28cc6d0095e7` |
+| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `e89b6578a949` |
 | `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `d2d368a83387` |
-| `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `0ca6f8af3722` |
+| `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `22fd5e6bf22b` |
 | `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | `d9c54cdb63b5` |
 | `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | `f6282b0afce0` |
-| `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | `a565e99826e3` |
-| `tflite_audio` | [#24144](https://github.com/esphome/esphome/pull/24144) | `a4e6a05b0c60` |
+| `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | `82310537bee1` |
+| `tflite_audio_window` | [#24316](https://github.com/esphome/esphome/pull/24316) | `d60cab031df9` |
+| `tflite_audio_engine` | [#24317](https://github.com/esphome/esphome/pull/24317) | `126e244426b6` |
+| `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | `1a382e353e35` |
+| `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `5ec3d8cd5662` |
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | `ed0c2fcbd229` |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | `1d41ccdd5669` |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | `86ddb0efa207` |
 | `tflite_text` | [#23386](https://github.com/esphome/esphome/pull/23386) | `765efd2e600c` |
 | `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `c2c7f94917b9` |
 | `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `b2d46b947c91` |
-| `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `86086350a65d` |
-| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `bbd898e801bb` |
+| `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `7569b6a33db4` |
+| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `f1e1b27c853b` |
 | `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `0bb521f5defd` |
 | `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `a2ef1cab9960` |
+| `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `185a3f32d4a3` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
 #22766 one.
@@ -44,20 +48,29 @@ copied on 2026-12-10. The copies build on ESPHome **2026.12.0** (tested on 2026.
 - `gauge_needle_detector/gauge_needle_detector.cpp`: `sine_at()` reads the table directly
   (`memcpy_P` on ESP8266) instead of calling `progmem_load()`. That helper comes from
   [esphome#23899](https://github.com/esphome/esphome/pull/23899), which is not in 2026.12.
+- `gauge_needle_detector/hough_transform.cpp`: a magnitude of 255 and more skips the square root.
+- `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
+  `__init__.py`, as they are not in 2026.12. `README.md` is added.
+- `tflite_audio_engine/__init__.py`: `RING_BUFFER_DURATION_SCHEMA` keeps `cv.All` with `cv.Range`, as
+  `cv.time_period_range()` is not in 2026.12.
+- `tflite_wake_word/__init__.py`: `CONF_ON_WAKE_WORD_DETECTED` is defined there, as
+  `esphome.components.const` does not have it in 2026.12.
+- The runtime copies keep their edits for esp-tflite-micro 1.4.4 with esp-nn 1.6.0 (`tflite_micro_runtime`,
+  `tflite_model_loader`, `tflite_op_processor`, `tflite_memory_handler`, `tflite_output_processor`,
+  `tflite_model_debug`, `tflite_model_io`) and the `micro/` schema include paths. `camera_encoder` uses
+  `espressif/esp32-camera` 2.2.0.
 
 ## Local only
 
-- `tflite_wake_word`: the `micro_wake_word` drop-in of
-  [#24144](https://github.com/esphome/esphome/pull/24144), plus what that pull request leaves out:
-  `DetectionEvent` callbacks, trained languages, the voice activity state and its
-  `USE_TFLITE_WAKE_WORD` defines, and the `output_index` and `inference_interval` options of
-  #23387. It shares `task_core`, `ring_buffer_duration` and their validation with `tflite_audio`.
-- `tflite_audio` is the head of #24144: it includes #23647, #24142 and #24143 (options, multi-class
-  and non-streaming models, `task_core`, `ring_buffer_duration`, `prefer_internal_ram`, the gate).
-- `tflite_detection` is the head of #23385, with the YOLOv5 and YOLOv8 outputs.
-- `tflite_micro_runtime` and `tflite_model_loader`, `tflite_op_processor` and
-  `tflite_model_io` keep their local edits: esp-tflite-micro 1.4.4 with esp-nn 1.6.0 and the
-  schema include path.
+- `tflite_wake_word` is the head of #24144 (the `micro_wake_word` drop-in, with the voice activity model and the
+  `output_index` and `inference_interval` options), plus what that pull request leaves out: `DetectionEvent`
+  callbacks, trained languages, `get_model_by_id()`, `get_vad_state()` and `set_vad_enabled()`, the default
+  probability cutoff, and the `USE_TFLITE_WAKE_WORD` and `USE_TFLITE_WAKE_WORD_VAD` defines.
+- The audio side is three pull requests: `tflite_audio_window` (#24316, the detection window and the model input
+  window), `tflite_audio_engine` (#24317, capture and features) and `tflite_audio` (#24318, the detector). They
+  replace the single `tflite_audio` folder of #24144.
+- `tflite_detection` is the head of #23385, with the YOLOv5 and YOLOv8 outputs; it contains #23110.
+- `tflite_text` is the head of #23386, with the WordPiece tokenizer; it contains #23114.
 
 ## Not copied
 
