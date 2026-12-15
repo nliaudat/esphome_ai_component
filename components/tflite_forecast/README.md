@@ -49,8 +49,8 @@ Use one entry per room.
 - **The first one comes after 48 hours.** The history is kept in memory, so a restart or an
   update starts it again.
 - While a signal is missing, or the time is not set.
-- While a lost quarter hour sits 1, 3, 6, 12, 24 or 48 hours back, or more than 20 % of a
-  window is missing.
+- While a lost quarter hour sits 1, 3, 6, 12, 24 or 48 hours back, or a window has less
+  than 80 % of its readings.
 
 A forecast already published then becomes unknown, so an old value does not pass for a
 present one. The log says why at `DEBUG` level.

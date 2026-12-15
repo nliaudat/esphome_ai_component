@@ -13,7 +13,6 @@ ESPHOME_LOG_TAG(TAG, "tflite_forecast");
 
 // The model was trained on 15 minute averages of one reading a minute, so neither is configurable.
 static constexpr uint32_t SAMPLE_INTERVAL_MS = 60 * 1000;
-static constexpr uint8_t SAMPLES_PER_STEP = 15;
 
 bool ForecastDecoder::decode(TfLiteTensor *const *outputs, size_t count) {
   if (count != 1 || tflite_output_processor::tensor_element_count(outputs[0]) != HORIZON_COUNT) {
@@ -59,7 +58,7 @@ void TFLiteForecast::sample_() {
   }
 #endif
   this->history_.add(readings);
-  if (++this->samples_ < SAMPLES_PER_STEP)
+  if (++this->samples_ < ForecastHistory::SAMPLES_PER_STEP)
     return;
   this->samples_ = 0;
   this->history_.close_step();
@@ -89,9 +88,14 @@ void TFLiteForecast::predict_() {
   }
   if (!this->runtime_->is_model_loaded() ||
       !this->runtime_->run(reinterpret_cast<const uint8_t *>(this->features_), sizeof(this->features_))) {
+    // A fault, unlike the warm-up and the gaps above, so it is not left at DEBUG.
+    ESP_LOGW(TAG, "The model could not be run");
+    this->status_set_warning();
     this->withdraw_(LOG_STR("the model did not run"));
     return;
   }
+  this->status_clear_warning();
+  this->last_reason_ = nullptr;
   const float room = this->history_.room_now();
   for (const Output &output : this->outputs_) {
     const float change = this->decoder_->change(output.index);
@@ -101,7 +105,13 @@ void TFLiteForecast::predict_() {
 }
 
 void TFLiteForecast::withdraw_(const LogString *reason) {
-  ESP_LOGD(TAG, "No forecast: %s", LOG_STR_ARG(reason));
+  // A new reason is reported once where it can be seen; its repeats every 15 minutes are not.
+  if (reason != this->last_reason_) {
+    this->last_reason_ = reason;
+    ESP_LOGI(TAG, "No forecast: %s", LOG_STR_ARG(reason));
+  } else {
+    ESP_LOGD(TAG, "No forecast: %s", LOG_STR_ARG(reason));
+  }
   // An old forecast must not pass for a present one. Before the first one there is nothing to withdraw.
   if (!this->published_)
     return;

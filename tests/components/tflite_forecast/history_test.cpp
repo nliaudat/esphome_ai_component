@@ -32,6 +32,13 @@ static void step(ForecastHistory &history, const Readings &readings) {
   history.close_step();
 }
 
+// One step with @p valid readings, the rest missing.
+static void sparse_step(ForecastHistory &history, const Readings &readings, int valid) {
+  for (int i = 0; i < ForecastHistory::SAMPLES_PER_STEP; i++)
+    history.add(i < valid ? readings : NOTHING);
+  history.close_step();
+}
+
 static Status status(const ForecastHistory &history) {
   float out[FEATURE_COUNT];
   return history.features(12.0f, 15, out);
@@ -126,5 +133,27 @@ int main() {
   step(gaps, NOTHING);
   step(gaps, CONSTANT);
   CHECK(status(gaps) == Status::FEATURE_STATUS_HISTORY_GAP);
+
+  // The 80 % counts readings, not steps: every step here has a value, but 1 reading in 15.
+  ForecastHistory sparse;
+  for (int i = 0; i < ForecastHistory::STEPS; i++)
+    sparse_step(sparse, CONSTANT, 1);
+  sparse.add(CONSTANT);
+  CHECK(status(sparse) == Status::FEATURE_STATUS_HISTORY_GAP);
+  for (int i = 0; i < ForecastHistory::STEPS; i++)
+    sparse_step(sparse, CONSTANT, 12);  // exactly 80 %
+  sparse.add(CONSTANT);
+  CHECK(status(sparse) == Status::FEATURE_STATUS_OK);
+
+  // A window mean weighs each step by its readings: 3 in the newest, 15 in each of the other 11.
+  ForecastHistory weighted;
+  for (int i = 0; i < ForecastHistory::STEPS; i++)
+    step(weighted, CONSTANT);
+  Readings warm = CONSTANT;
+  warm.room += 1.0f;
+  sparse_step(weighted, warm, 3);
+  weighted.add(CONSTANT);
+  CHECK(weighted.features(12.0f, 15, out) == Status::FEATURE_STATUS_OK);
+  CHECK(std::fabs(out[10] - 3.0f / (11 * 15 + 3)) < 1e-4f);  // mean room of the last 3 h minus room now
   return 0;
 }
