@@ -106,6 +106,7 @@ static bool can_open(const char *path) {
 #endif
 
 void TFLiteMicroHelper::setup() {
+  this->setup_failed_.store(0, std::memory_order_release);  // a setup after reset_to_construction_state()
   this->setup_start_ = millis();
   this->setup_pending_ = true;
   this->can_proceed();  // finishes the setup now, unless the model is busy or its file is not there yet
@@ -141,12 +142,13 @@ bool TFLiteMicroHelper::can_proceed() {
         }
       }
     }
+    // Still under the lock, so a worker cannot reserve a result between the failure and its publication.
+    if (reason != nullptr)
+      this->setup_failed_.store(1, std::memory_order_release);
   }
   this->setup_pending_ = false;
-  if (reason != nullptr) {
-    this->setup_failed_.store(1, std::memory_order_release);
+  if (reason != nullptr)
     this->mark_failed(reason);
-  }
   return true;
 }
 
@@ -200,13 +202,14 @@ void TFLiteMicroHelper::dump_config() {
                 this->tensor_arena_size_effective_, this->model_handler_.get_arena_used_bytes());
 }
 
-void TFLiteMicroHelper::set_tensor_arena_size(size_t size) {
+bool TFLiteMicroHelper::set_tensor_arena_size(size_t size) {
   LockGuard guard(this);
   if (!guard.locked())
-    return;
+    return false;
   this->tensor_arena_size_requested_ = size;
   // A different seed needs a fresh probe; the proven size no longer applies.
   this->arena_size_probed_ = 0;
+  return true;
 }
 
 bool TFLiteMicroHelper::set_model(const uint8_t *model_data, size_t model_size, uint32_t expected_crc32) {
@@ -344,16 +347,18 @@ bool TFLiteMicroHelper::reserve_result_locked_() {
     return true;  // no subscriber, so there is no notification to protect
   // A failed component keeps no loop, so a result from another task would stay reserved for good.
   if (this->setup_failed_.load(std::memory_order_acquire)) {
-    ESP_LOGW(TAG, "The component failed during setup, so on_result cannot be delivered");
+    // Reached by every frame of a consumer, so it is reported at most once a minute.
+    if (this->setup_failed_warning_.allow(millis()))
+      ESP_LOGW(TAG, "The component failed during setup, so on_result cannot be delivered");
     return false;
   }
   if (this->dispatching_.load(std::memory_order_acquire)) {
-    ESP_LOGD(TAG, "A result callback is running; start the next inference after it returns");
+    ESP_LOGV(TAG, "A result callback is running; start the next inference after it returns");
     return false;
   }
   if (this->result_reserved_) {
-    // Routine when frames arrive faster than the callbacks finish, so not a warning.
-    ESP_LOGD(TAG, "The previous result has not been delivered yet; skipping this inference");
+    // Routine when frames arrive faster than the callbacks finish, so not a warning, and verbose only.
+    ESP_LOGV(TAG, "The previous result has not been delivered yet; skipping this inference");
     return false;
   }
   this->result_reserved_ = 1;
@@ -361,6 +366,9 @@ bool TFLiteMicroHelper::reserve_result_locked_() {
 }
 
 bool TFLiteMicroHelper::result_blocks_inference_locked_() const {
+  // A failed component runs no loop, so a result reserved before the failure can never be delivered.
+  if (this->setup_failed_.load(std::memory_order_acquire))
+    return false;
   return !this->result_callback_.empty() &&
          (this->result_reserved_ || this->dispatching_.load(std::memory_order_acquire));
 }
@@ -409,7 +417,7 @@ bool TFLiteMicroHelper::run_inference_on_buffer(const uint8_t *src_data, size_t 
     return false;
   if (this->result_blocks_inference_locked_()) {
     // Routine when frames arrive faster than the callbacks finish, so not a warning.
-    ESP_LOGD(TAG, "A result is waiting for its callback; start the next inference after it returns");
+    ESP_LOGV(TAG, "A result is waiting for its callback; start the next inference after it returns");
     return false;
   }
   return this->run_inference_on_buffer_locked_(src_data, src_size);
@@ -445,7 +453,7 @@ TfLiteStatus TFLiteMicroHelper::invoke() {
     return kTfLiteError;
   if (this->result_blocks_inference_locked_()) {
     // Routine when frames arrive faster than the callbacks finish, so not a warning.
-    ESP_LOGD(TAG, "A result is waiting for its callback; start the next inference after it returns");
+    ESP_LOGV(TAG, "A result is waiting for its callback; start the next inference after it returns");
     return kTfLiteError;
   }
   return this->invoke_locked_();
@@ -462,7 +470,7 @@ TfLiteStatus TFLiteMicroHelper::invoke_locked_() {
       // A log emitted by a kernel ran an automation that invokes another model.
       ESP_LOGE(TAG, "Cannot invoke a model from inside another invocation");
     } else {
-      ESP_LOGD(TAG, "Another model is being invoked; the main loop does not wait for it");
+      ESP_LOGV(TAG, "Another model is being invoked; the main loop does not wait for it");
     }
     return kTfLiteError;
   }

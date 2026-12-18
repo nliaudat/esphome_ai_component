@@ -67,15 +67,16 @@ void TFLiteWakeWord::dump_config() {
 }
 
 void TFLiteWakeWord::start() {
-  if (this->is_failed()) {
-    ESP_LOGW(TAG, "Wake word component is marked as failed. Please check setup logs");
-    return;
-  }
   if (this->want_running_) {
     ESP_LOGW(TAG, "Wake word detection is already running");
     return;
   }
   ESP_LOGD(TAG, "Starting wake word detection");
+  bool any_enabled = false;
+  for (const WakeWordModel *model : this->wake_word_models_)
+    any_enabled = any_enabled || model->is_enabled();
+  if (!any_enabled)
+    ESP_LOGW(TAG, "All wake word models are disabled, so nothing will be detected until one is enabled");
   this->want_running_ = true;
   this->enable_loop();
 }
@@ -109,7 +110,7 @@ void TFLiteWakeWord::loop() {
   }
   for (const WakeWordModel *model : this->wake_word_models_) {
     if (model->listening_ && model->get_detector()->has_failed()) {
-      ESP_LOGE(TAG, "The model for '%s' failed", model->get_detector()->get_wake_word());
+      ESP_LOGE(TAG, "The model for '%s' failed", model->get_wake_word().c_str());
       failed = true;
     }
   }
