@@ -6,7 +6,7 @@ configuration builds from this repository alone and does not change when a pull 
 updated.
 
 Each folder is the `esphome/components/<name>` folder of the pull request head listed below,
-copied on 2026-12-10 and updated on 2026-12-15. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
+copied on 2026-12-10 and updated on 2026-12-18. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
 
 | Component | Pull request | Commit |
 |---|---|---|
@@ -17,28 +17,28 @@ copied on 2026-12-10 and updated on 2026-12-15. The copies build on ESPHome **20
 | `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `4273a271c198` |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `8662d4e26fb2` |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `008a7c6e209f` |
-| `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `28cc6d0095e7` |
-| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `e89b6578a949` |
+| `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `6cc5316f9943` |
+| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `dc627633a760` |
 | `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `d2d368a83387` |
-| `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `22fd5e6bf22b` |
+| `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `f7a8fae67b30` |
 | `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | `d9c54cdb63b5` |
 | `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | `f6282b0afce0` |
 | `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | `82310537bee1` |
-| `tflite_audio_window` | [#24316](https://github.com/esphome/esphome/pull/24316) | `d60cab031df9` |
-| `tflite_audio_engine` | [#24317](https://github.com/esphome/esphome/pull/24317) | `126e244426b6` |
-| `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | `1a382e353e35` |
-| `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `5ec3d8cd5662` |
+| `tflite_audio_window` | [#24316](https://github.com/esphome/esphome/pull/24316) | `06f584c2534f` |
+| `tflite_audio_engine` | [#24317](https://github.com/esphome/esphome/pull/24317) | `6b0b990e131c` |
+| `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | `2307b5a26261` |
+| `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `f71e0f6cf1f5` |
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | `ed0c2fcbd229` |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | `1d41ccdd5669` |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | `86ddb0efa207` |
 | `tflite_text` | [#23386](https://github.com/esphome/esphome/pull/23386) | `765efd2e600c` |
 | `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `c2c7f94917b9` |
-| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `b2d46b947c91` |
+| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `fcff5e735aae` |
 | `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `7569b6a33db4` |
 | `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `f1e1b27c853b` |
-| `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `0bb521f5defd` |
+| `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `74c8e3103b33` |
 | `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `a2ef1cab9960` |
-| `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `185a3f32d4a3` |
+| `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `b60899f4bcce` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
 #22766 one.
