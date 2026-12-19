@@ -123,7 +123,9 @@ bool TFLiteAudio::service(bool paused, bool *loaded) {
   if (state == State::STATE_STOPPED || state == State::STATE_FAILED)
     return false;
   if (!this->should_listen_()) {
-    this->unload_streaming_model_();
+    // A refused unload keeps the state, so that the next cycle retries it and the model is not reported gone.
+    if (!this->unload_streaming_model_())
+      return true;
     this->state_ = State::STATE_STOPPED;
     return false;
   }
@@ -167,7 +169,10 @@ void TFLiteAudio::check_detection() {
 }
 
 void TFLiteAudio::fail_(Error error) {
-  this->unload_streaming_model_();
+  if (!this->unload_streaming_model_()) {
+    // The task stops after a failure, so the next start() retries the unload.
+    ESP_LOGW(TAG, "'%s': the failed model stays in memory until the next start", this->wake_word_);
+  }
   this->error_ = error;
   // The main loop applies it, so that it cannot interleave with a start().
   this->state_ = State::STATE_FAILED;
@@ -206,14 +211,16 @@ bool TFLiteAudio::load_stateful_model_() {
       break;
     }
     if (arena_size != size && arena_size != this->proven_arena_size_) {
-      ESP_LOGW(TAG, "'%s': load failed, retrying with a tensor arena of %zu bytes", this->wake_word_, arena_size);
+      ESP_LOGW(TAG, "'%s': load failed (arena too small or memory short), retrying with a tensor arena of %zu bytes",
+               this->wake_word_, arena_size);
     }
     this->set_tensor_arena_size(arena_size);
     if (this->load_model()) {
       this->proven_arena_size_ = arena_size;
       return true;
     }
-    this->unload_streaming_model_();  // the next attempt needs fresh resource variables
+    if (!this->unload_streaming_model_())  // the next attempt needs fresh resource variables
+      break;                               // a refused unload keeps them, and load_streaming_model_() retries it
   }
   return false;
 }
@@ -257,17 +264,18 @@ bool TFLiteAudio::load_streaming_model_() {
   return true;
 }
 
-void TFLiteAudio::unload_streaming_model_() {
+bool TFLiteAudio::unload_streaming_model_() {
   // The interpreter refers to the resource variables, so it goes first. A refused unload keeps them.
   if (this->is_model_loaded() && !this->unload_model()) {
     ESP_LOGW(TAG, "'%s': the model could not be unloaded", this->wake_word_);
-    return;
+    return false;
   }
   this->set_resource_variables(nullptr);
   this->detected_ = false;  // a detection of this session must not stop the next one
   this->variable_arena_.reset();
   this->input_.release();
   this->above_cutoff_ = false;
+  return true;
 }
 
 bool TFLiteAudio::invoke_on_(const int8_t *features) {
@@ -279,6 +287,8 @@ bool TFLiteAudio::invoke_on_(const int8_t *features) {
     if (session.invoke() != kTfLiteOk)
       return false;
     const TfLiteTensor *output = session.output_tensor();
+    if (output == nullptr)
+      return false;
     this->window_.add(this->output_int8_ ? class_probability(output->data.int8, this->output_index_)
                                          : class_probability(output->data.uint8, this->output_index_));
   }
