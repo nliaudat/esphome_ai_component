@@ -11,6 +11,30 @@ namespace esphome::tflite_audio_engine {
 
 ESPHOME_LOG_TAG(TAG, "tflite_audio_engine");
 
+namespace {
+// Scales one frontend value (about 0 to 670) to the int8 range the models were trained on: the TFLite audio
+// frontend's value * 256 / (25.6 * 26.0) - 128, in integers.
+constexpr int8_t quantize_feature(uint16_t value) {
+  const int32_t scaled = (value * 256 + 333) / 666 + INT8_MIN;
+  return static_cast<int8_t>(scaled < INT8_MIN ? INT8_MIN : (scaled > INT8_MAX ? INT8_MAX : scaled));
+}
+
+#ifdef USE_TFLITE_AUDIO_ENGINE_LUT
+// Every frontend value from 0 up to the first one that saturates at INT8_MAX (663). The table is built at compile
+// time, so it lives in flash and every engine shares it.
+constexpr size_t FEATURE_LUT_SIZE = 663;
+struct FeatureLut {
+  int8_t values[FEATURE_LUT_SIZE];
+  constexpr FeatureLut() : values{} {
+    for (size_t i = 0; i < FEATURE_LUT_SIZE; i++)
+      this->values[i] = quantize_feature(static_cast<uint16_t>(i));
+  }
+};
+constexpr FeatureLut FEATURE_LUT{};
+#endif
+
+}  // namespace
+
 enum EventBit : uint32_t {
   COMMAND_PAUSE = 1 << 0,  // set for the duration of an OTA update
   COMMAND_RESET_BUFFER = 1 << 1,
@@ -246,9 +270,12 @@ bool AudioEngine::generate_features_(const int16_t *samples, size_t count, int8_
   if (output.size == 0)
     return false;
   for (size_t i = 0; i < output.size; i++) {
-    // Matches the int8 output of the TFLite audio frontend: value * 256 / (25.6 * 26.0) - 128, in integers.
-    const int32_t value = (output.values[i] * 256 + 333) / 666 + INT8_MIN;
-    features[i] = static_cast<int8_t>(clamp<int32_t>(value, INT8_MIN, INT8_MAX));
+#ifdef USE_TFLITE_AUDIO_ENGINE_LUT
+    // The table covers every value below the one that already saturates at INT8_MAX.
+    features[i] = output.values[i] < FEATURE_LUT_SIZE ? FEATURE_LUT.values[output.values[i]] : INT8_MAX;
+#else
+    features[i] = quantize_feature(output.values[i]);
+#endif
   }
   return true;
 }
