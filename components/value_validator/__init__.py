@@ -1,9 +1,12 @@
 import hashlib
+import logging
 
 import esphome.codegen as cg
 from esphome.components import sensor, text_sensor
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
+
+_LOGGER = logging.getLogger(__name__)
 
 CODEOWNERS = ["@nliaudat"]
 DEPENDENCIES = []
@@ -32,6 +35,26 @@ CONF_ENABLE_DIAL_CORRECTION = "enable_dial_correction"
 CONF_DIAL_CORRECTION_HIGH_THRESHOLD = "dial_correction_high_threshold"
 CONF_DIAL_CORRECTION_LOW_THRESHOLD = "dial_correction_low_threshold"
 CONF_VALIDATED_VALUE_SENSOR = "validated_value_sensor"
+CONF_MAX_FLOW_RATE = "max_flow_rate"
+CONF_FLOW_MARGIN = "flow_margin"
+CONF_CONFIRMATION_TIME = "confirmation_time"
+
+# Still accepted so that existing configurations build, but without effect.
+DEPRECATED_OPTIONS = (
+    CONF_MAX_RATE_CHANGE,
+    CONF_SMART_VALIDATION_WINDOW,
+    CONF_MAX_HISTORY_SIZE,
+)
+
+
+def _warn_deprecated(config):
+    for key in DEPRECATED_OPTIONS:
+        if key in config:
+            _LOGGER.warning(
+                "value_validator: '%s' is deprecated and has no effect. Remove it.", key
+            )
+    return config
+
 
 CONFIG_SCHEMA = cv.All(
     cv.ensure_list(
@@ -40,15 +63,18 @@ CONFIG_SCHEMA = cv.All(
                 cv.GenerateID(): cv.declare_id(ValueValidator),
                 cv.Optional(CONF_ALLOW_NEGATIVE_RATES, default=False): cv.boolean,
                 cv.Optional(CONF_MAX_ABSOLUTE_DIFF, default=100): cv.positive_int,
-                cv.Optional(CONF_MAX_RATE_CHANGE, default=0.15): cv.float_range(
-                    min=0, max=10
-                ),
+                cv.Optional(CONF_MAX_FLOW_RATE, default=0): cv.float_range(min=0),
+                cv.Optional(CONF_FLOW_MARGIN, default=1): cv.int_range(min=0),
+                cv.Optional(
+                    CONF_CONFIRMATION_TIME, default="5min"
+                ): cv.positive_time_period_milliseconds,
+                cv.Optional(CONF_MAX_RATE_CHANGE): cv.float_range(min=0, max=10),
                 cv.Optional(CONF_ENABLE_SMART_VALIDATION, default=True): cv.boolean,
-                cv.Optional(CONF_SMART_VALIDATION_WINDOW, default=5): cv.positive_int,
+                cv.Optional(CONF_SMART_VALIDATION_WINDOW): cv.positive_int,
                 cv.Optional(
                     CONF_HIGH_CONFIDENCE_THRESHOLD, default=0.90
                 ): cv.percentage,
-                cv.Optional(CONF_MAX_HISTORY_SIZE, default="50kB"): cv.validate_bytes,
+                cv.Optional(CONF_MAX_HISTORY_SIZE): cv.validate_bytes,
                 cv.Optional(
                     CONF_PER_DIGIT_CONFIDENCE_THRESHOLD, default=0.85
                 ): cv.percentage,
@@ -86,7 +112,9 @@ CONFIG_SCHEMA = cv.All(
                 ),
                 cv.Optional("debug", default=False): cv.boolean,
             }
-        ).extend(cv.COMPONENT_SCHEMA)
+        )
+        .extend(cv.COMPONENT_SCHEMA)
+        .add_extra(_warn_deprecated)
     )
 )
 
@@ -112,11 +140,11 @@ async def to_code(config):
         # Construct config struct
         cg.add(var.set_allow_negative_rates(conf[CONF_ALLOW_NEGATIVE_RATES]))
         cg.add(var.set_max_absolute_diff(conf[CONF_MAX_ABSOLUTE_DIFF]))
-        cg.add(var.set_max_rate_change(conf[CONF_MAX_RATE_CHANGE]))
+        cg.add(var.set_max_flow_rate(conf[CONF_MAX_FLOW_RATE]))
+        cg.add(var.set_flow_margin(conf[CONF_FLOW_MARGIN]))
+        cg.add(var.set_confirmation_time(conf[CONF_CONFIRMATION_TIME]))
         cg.add(var.set_enable_smart_validation(conf[CONF_ENABLE_SMART_VALIDATION]))
-        cg.add(var.set_smart_validation_window(conf[CONF_SMART_VALIDATION_WINDOW]))
         cg.add(var.set_high_confidence_threshold(conf[CONF_HIGH_CONFIDENCE_THRESHOLD]))
-        cg.add(var.set_max_history_size_bytes(conf[CONF_MAX_HISTORY_SIZE]))
         cg.add(
             var.set_per_digit_confidence_threshold(
                 conf[CONF_PER_DIGIT_CONFIDENCE_THRESHOLD]

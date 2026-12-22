@@ -48,7 +48,7 @@ The repository allows you to use specific components based on your needs:
 
 | Component | Description |
 |-----------|-------------|
-| **[value_validator](./components/value_validator)** | Robust validation engine for meter readings. Eliminates outliers, tracks history, prevents impossible value jumps, and supports dial-aware digit correction when combined with `analog_gauge_reader_runner` (or the legacy reader). Outputs float values when either reader is active. Publishes a separate `validated_value_sensor` (only on accept) while the raw value_sensor always shows raw digits. |
+| **[value_validator](./components/value_validator)** | Robust validation engine for meter readings. Eliminates outliers, prevents impossible value jumps, and supports dial-aware digit correction when combined with `analog_gauge_reader_runner` (or the legacy reader). Outputs float values when either reader is active. Publishes a separate `validated_value_sensor` (only on accept) while the value_sensor is left unchanged on a rejected reading. |
 | **[esp32_camera_utils](./components/esp32_camera_utils)** | Image processing helper, loaded by `meter_reader_tflite` itself: no `esp32_camera_utils:` block is needed. Powerful image processing utilities. Handles cropping, scaling, rotation (JPEG/Raw), and format conversion using `esp_new_jpeg` library. |
 | **`tflite_micro_runtime`** | TFLite Micro runtime for **image** and **audio** models: tensor arena, op resolver, interpreter, input preprocessing and output post-processing. Declare one entry per model and reference it by ID. Fetched as an external component (see [Installation](#1-installation)). |
 | **`tflite_model_loader`** / **`tflite_model_debug`** | Auto-loaded by `tflite_micro_runtime`. The loader resolves the model source (local, `github://`, `http(s)://`), and verifies it (CRC32); the debug helper adds the optional model debug sensors/text. |
@@ -234,7 +234,7 @@ camera_decoder:
 value_validator:
   id: my_validator
   allow_negative_rates: true  # Analog gauges can go both ways
-  max_rate_change: 0.25
+  max_absolute_diff: 100
 
 analog_gauge_reader_runner:
   id: my_analog

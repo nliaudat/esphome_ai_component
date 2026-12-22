@@ -579,7 +579,6 @@ def lint_no_sprintf(fname, match):
         "components/meter_reader_tflite/flashlight_coordinator.cpp",
         "components/meter_reader_tflite/meter_reader_tflite.cpp",
         "components/ssocr_reader_legacy/ssocr_reader.cpp",
-        "components/value_validator/value_validator.cpp",
     ],
 )
 def lint_no_std_to_string(fname, match):
