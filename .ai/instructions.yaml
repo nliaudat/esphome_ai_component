@@ -188,7 +188,7 @@ network_consumer:
 sensor_consumer:
   detection: ["publishes readings", "extends sensor::Sensor", "exposes state to Home Assistant"]
   required:
-    - "Configurable validation parameters (max_absolute_diff, max_rate_change)"
+    - "Configurable validation parameters (max_absolute_diff, max_flow_rate)"
     - "Maintain reading history for outlier detection"
     - "Expose validation state + confidence to HA entities"
     - "String-based readings for digital displays"

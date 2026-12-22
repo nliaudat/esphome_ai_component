@@ -490,7 +490,8 @@ void MeterReaderTFLite::loop() {
       }
 
       float validated_val = 0.0f;
-      bool valid = this->validate_and_update_reading(res_ptr->readings, res_ptr->probabilities, validated_val);
+      bool valid = res_ptr->success &&
+                   this->validate_and_update_reading(res_ptr->readings, res_ptr->probabilities, validated_val);
       this->publish_inference_result(digit_str, avg_conf, validated_val, valid, res_ptr->readings,
                                      res_ptr->probabilities);
       this->update_calibration(avg_conf);
@@ -874,6 +875,7 @@ bool MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
   // Collect readings
   esphome::StaticVector<float, 16> readings, confidences;
   int digit_index = 0;
+  bool complete = true;
   for (const auto &res : results) {
     if (res.success) {
       ESP_LOGD(TAG, "Digit %d: %.0f (%.2f)", digit_index, res.value, res.confidence);
@@ -881,6 +883,7 @@ bool MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
       confidences.push_back(res.confidence);
     } else {
       ESP_LOGW(TAG, "Digit %d: Failed to infer", digit_index);
+      complete = false;  // A missing digit would shorten the number
     }
 
     if (this->debug_) {
@@ -899,7 +902,7 @@ bool MeterReaderTFLite::process_full_image(std::shared_ptr<camera::CameraImage> 
     float avg_conf = std::accumulate(confidences.begin(), confidences.end(), 0.0f) / confidences.size();
 
     float validated_val = final_val;
-    bool valid = this->validate_and_update_reading(readings, confidences, validated_val);
+    bool valid = complete && this->validate_and_update_reading(readings, confidences, validated_val);
 
     // Use shared publishing method (eliminates duplication with async path)
     this->publish_inference_result(digit_str, avg_conf, validated_val, valid, readings, confidences);
@@ -1123,6 +1126,13 @@ void MeterReaderTFLite::set_web_server(web_server_base::WebServerBase *web_serve
 #endif
 
 // Logic Helpers
+// The one rule that turns a model output into a digit: round up from .7, and 10 wraps to 0.
+static int reading_to_digit(float reading) {
+  const float decimal_part = reading - std::floor(reading);
+  const int digit = static_cast<int>(decimal_part >= 0.7f ? std::ceil(reading) : std::floor(reading));
+  return digit >= 10 ? 0 : digit;
+}
+
 float MeterReaderTFLite::combine_readings(const esphome::StaticVector<float, 16> &readings, std::string &out_str) {
   std::string digit_string;
 
@@ -1130,23 +1140,8 @@ float MeterReaderTFLite::combine_readings(const esphome::StaticVector<float, 16>
 
   // Convert each reading to integer digit and handle wrap-around based on Ground Truth labeling
   for (size_t i = 0; i < readings.size(); i++) {
-    float reading = readings[i];
-    float decimal_part = reading - std::floor(reading);
-    int digit;
-
-    if (decimal_part >= 0.7f) {
-      digit = static_cast<int>(std::ceil(reading));
-    } else {
-      digit = static_cast<int>(std::floor(reading));
-    }
-
-    // Handle wrap-around for original models (like Python script)
-    if (digit >= 10) {
-      digit = 0;
-      ESP_LOGD(TAG, "Zone %d: Raw=%.1f -> Wrapped to 0", i + 1, readings[i]);
-    } else {
-      ESP_LOGD(TAG, "Zone %d: Raw=%.1f -> Computed=%d", i + 1, readings[i], digit);
-    }
+    const int digit = reading_to_digit(readings[i]);
+    ESP_LOGD(TAG, "Zone %d: Raw=%.1f -> Computed=%d", i + 1, readings[i], digit);
 
     // E7: avoid std::string += std::to_string(digit) heap allocs in the hot path.
     char digit_buf[12];  // a single digit plus NUL; sized for the full int range
@@ -1181,7 +1176,11 @@ float MeterReaderTFLite::combine_readings(const esphome::StaticVector<float, 16>
 bool MeterReaderTFLite::validate_and_update_reading(const esphome::StaticVector<float, 16> &digits,
                                                     const esphome::StaticVector<float, 16> &confidences, float &val) {
   int oval = 0;
-  bool valid = this->validation_coord_.validate_reading(digits, confidences, oval);
+  // Validate the digits that are logged and published, not the raw model outputs.
+  esphome::StaticVector<float, 16> rounded;
+  for (float reading : digits)
+    rounded.push_back(static_cast<float>(reading_to_digit(reading)));
+  bool valid = this->validation_coord_.validate_reading(rounded, confidences, oval);
   val = static_cast<float>(oval);
   return valid;
 }
@@ -1380,6 +1379,7 @@ void MeterReaderTFLite::inference_task(void *arg) {
       for (auto &r : tflite_results) {
         res->readings.push_back(r.value);
         res->probabilities.push_back(r.confidence);
+        res->success = res->success && r.success;
       }
 
       // Clean up job inputs
