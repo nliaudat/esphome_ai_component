@@ -267,7 +267,7 @@ if (buffer) {
 **Applies to any component that** publishes readings, extends `sensor::Sensor`, or exposes state to Home Assistant.
 
 **✅ REQUIRED:**
-- Configurable validation parameters (`max_absolute_diff`, `max_rate_change`)
+- Configurable validation parameters (`max_absolute_diff`, `max_flow_rate`)
 - Maintain reading history for outlier detection
 - Expose validation state and confidence scores to Home Assistant entities
 - Support string-based readings for digital displays

@@ -63,41 +63,43 @@ number:
     restore_value: true
     set_action:
       - lambda: |-
-          id(${id_prefix}_validator)->set_max_absolute_diff((int)x);
+          id(${id_prefix}_validator)->set_max_absolute_diff(static_cast<int>(x));
 
-  # Max Rate Change (percentage)
+  # Max Flow Rate (units of the last digit per minute, 0 disables it)
   - platform: template
-    name: "Max Rate Change"
-    id: ${id_prefix}_max_rate_change
+    name: "Max Flow Rate"
+    id: ${id_prefix}_max_flow_rate
     icon: "mdi:speedometer"
-    unit_of_measurement: "%"
+    unit_of_measurement: "units/min"
     min_value: 0
-    max_value: 100
-    step: 1
-    initial_value: 15
+    max_value: 1000
+    step: 0.1
+    mode: box
+    initial_value: 0
     entity_category: config
     optimistic: true
     restore_value: true
     set_action:
       - lambda: |-
-          id(${id_prefix}_validator)->set_max_rate_change(x / 100.0);  // Convert % to decimal
+          id(${id_prefix}_validator)->set_max_flow_rate(x);
 
-  # Smart Validation Window
+  # Time over which an out-of-limit value must be confirmed
   - platform: template
-    name: "Smart Validation Window"
-    id: ${id_prefix}_smart_validation_window
-    icon: "mdi:window-open"
-    unit_of_measurement: "readings"
-    min_value: 1
-    max_value: 20
+    name: "Confirmation Time"
+    id: ${id_prefix}_confirmation_time
+    icon: "mdi:timer-check"
+    unit_of_measurement: "min"
+    min_value: 0
+    max_value: 120
     step: 1
+    mode: box
     initial_value: 5
     entity_category: config
     optimistic: true
     restore_value: true
     set_action:
       - lambda: |-
-          id(${id_prefix}_validator)->set_smart_validation_window((int)x);
+          id(${id_prefix}_validator)->set_confirmation_time(static_cast<uint32_t>(x * 60000));
 
   # High Confidence Threshold
   - platform: template

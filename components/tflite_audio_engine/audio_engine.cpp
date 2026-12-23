@@ -1,18 +1,39 @@
 #include "audio_engine.h"
 
-// ESP_PLATFORM: host tests build the runtime define without having FreeRTOS or the audio frontend.
-#if defined(USE_TFLITE_MICRO_HELPER) && defined(ESP_PLATFORM)
-
-#include "tflite_audio.h"
+#ifdef USE_ESP32
 
 #include "esphome/components/audio/audio_transfer_buffer.h"
 #include "esphome/core/application.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
-namespace esphome::tflite_audio {
+namespace esphome::tflite_audio_engine {
 
-ESPHOME_LOG_TAG(TAG, "tflite_audio");
+ESPHOME_LOG_TAG(TAG, "tflite_audio_engine");
+
+namespace {
+// Scales one frontend value (about 0 to 670) to the int8 range the models were trained on: the TFLite audio
+// frontend's value * 256 / (25.6 * 26.0) - 128, in integers.
+constexpr int8_t quantize_feature(uint16_t value) {
+  const int32_t scaled = (value * 256 + 333) / 666 + INT8_MIN;
+  return static_cast<int8_t>(scaled < INT8_MIN ? INT8_MIN : (scaled > INT8_MAX ? INT8_MAX : scaled));
+}
+
+#ifdef USE_TFLITE_AUDIO_ENGINE_LUT
+// Every frontend value from 0 up to the first one that saturates at INT8_MAX (663). The table is built at compile
+// time, so it lives in flash and every engine shares it.
+constexpr size_t FEATURE_LUT_SIZE = 663;
+struct FeatureLut {
+  int8_t values[FEATURE_LUT_SIZE];
+  constexpr FeatureLut() : values{} {
+    for (size_t i = 0; i < FEATURE_LUT_SIZE; i++)
+      this->values[i] = quantize_feature(static_cast<uint16_t>(i));
+  }
+};
+constexpr FeatureLut FEATURE_LUT{};
+#endif
+
+}  // namespace
 
 enum EventBit : uint32_t {
   COMMAND_PAUSE = 1 << 0,  // set for the duration of an OTA update
@@ -108,7 +129,13 @@ void AudioEngine::loop() {
   const uint32_t bits = xEventGroupGetBits(this->event_group_);
   if (bits & WARNING_FULL_BUFFER) {
     xEventGroupClearBits(this->event_group_, WARNING_FULL_BUFFER);
-    ESP_LOGW(TAG, "Audio buffer full, dropping audio; detection is less accurate for a moment");
+    // Audio dropped during an OTA update or while a model loads is expected.
+    bool expected = bits & COMMAND_PAUSE;
+    for (AudioConsumer *model : this->models_)
+      expected |= model->is_starting();
+    if (!expected && this->full_buffer_warning_.allow(App.get_loop_component_start_time())) {
+      ESP_LOGW(TAG, "Audio buffer full, dropping audio; detection is less accurate for a moment");
+    }
   }
 
   if (this->task_exists_) {
@@ -116,6 +143,8 @@ void AudioEngine::loop() {
     if (!(bits & TASK_STOPPED) || !this->task_.deallocate())
       return;
     this->task_exists_ = false;
+    // Here and not on the task: a source may enable a component loop, which only the main loop may do.
+    this->microphone_source_->stop();
     xEventGroupClearBits(this->event_group_, RUN_BITS);
     if (bits & ERROR_MEMORY) {
       ESP_LOGE(TAG, "Detection stopped: could not allocate the audio buffers");
@@ -125,7 +154,7 @@ void AudioEngine::loop() {
   }
 
   // Also covers a model that was started while the task was on its way out.
-  for (TFLiteAudio *model : this->models_) {
+  for (AudioConsumer *model : this->models_) {
     if (model->is_starting()) {
       this->start_task_();
       return;
@@ -138,6 +167,7 @@ void AudioEngine::start_task_() {
   if (!FrontendPopulateState(&this->frontend_config_, &this->frontend_state_,
                              this->microphone_source_->get_audio_stream_info().get_sample_rate())) {
     ESP_LOGE(TAG, "Could not set up the audio frontend");
+    FrontendFreeStateContents(&this->frontend_state_);  // what the failed setup had allocated
     this->abort_models_();
   } else if (!this->task_.create(AudioEngine::inference_task, "tflite_audio", TASK_STACK_SIZE, this, TASK_PRIORITY,
                                  this->task_stack_in_psram_, this->task_core_)) {
@@ -146,18 +176,18 @@ void AudioEngine::start_task_() {
     this->abort_models_();
   } else {
     this->task_exists_ = true;
+    this->microphone_source_->start();
   }
 }
 
 void AudioEngine::abort_models_() {
-  for (TFLiteAudio *model : this->models_)
+  for (AudioConsumer *model : this->models_)
     model->abort();
 }
 
 void AudioEngine::inference_task(void *params) {
   auto *engine = static_cast<AudioEngine *>(params);
   engine->run_();  // returns, so its objects are destroyed before the task is
-  engine->microphone_source_->stop();
   FrontendFreeStateContents(&engine->frontend_state_);
   xEventGroupSetBits(engine->event_group_, TASK_STOPPED);
   engine->enable_loop_soon_any_context();  // so a raised loop_interval does not delay the cleanup
@@ -181,26 +211,20 @@ void AudioEngine::run_() {
     return;
   }
 
-  bool capturing = false;
+  {
+    LockGuard guard(this->ring_buffer_mutex_);
+    this->ring_buffer_ = buffer;
+  }
   uint32_t last_audio_ms = millis();
   int8_t features[FEATURE_COUNT];
   while (true) {
-    const bool paused = xEventGroupGetBits(this->event_group_) & COMMAND_PAUSE;
     bool listening = false;
     bool loaded = false;
-    for (TFLiteAudio *model : this->models_)
-      listening |= model->service(paused, &loaded);
+    for (AudioConsumer *model : this->models_)
+      listening |= model->service(this->is_paused_(), &loaded);
     if (!listening)
       return;
-    if (!capturing) {
-      {
-        LockGuard guard(this->ring_buffer_mutex_);
-        this->ring_buffer_ = buffer;
-      }
-      this->microphone_source_->start();
-      capturing = true;
-    }
-    if (paused) {
+    if (this->is_paused_()) {
       last_audio_ms = millis();
       vTaskDelay(pdMS_TO_TICKS(DATA_TIMEOUT_MS));
       continue;
@@ -226,26 +250,36 @@ void AudioEngine::run_() {
       source->consume(consumed * sizeof(int16_t));
       if (!generated)
         continue;
-      for (TFLiteAudio *model : this->models_)
+      for (AudioConsumer *model : this->models_) {
+        if (this->is_paused_())
+          break;
         model->process_features(features);
-      for (TFLiteAudio *model : this->models_)
+      }
+      if (this->is_paused_())
+        break;  // the slice is abandoned
+      for (AudioConsumer *model : this->models_)
         model->check_detection();
     }
   }
 }
+
+bool AudioEngine::is_paused_() const { return xEventGroupGetBits(this->event_group_) & COMMAND_PAUSE; }
 
 bool AudioEngine::generate_features_(const int16_t *samples, size_t count, int8_t *features, size_t *consumed) {
   const struct FrontendOutput output = FrontendProcessSamples(&this->frontend_state_, samples, count, consumed);
   if (output.size == 0)
     return false;
   for (size_t i = 0; i < output.size; i++) {
-    // Matches the int8 output of the TFLite audio frontend: value * 256 / (25.6 * 26.0) - 128, in integers.
-    const int32_t value = (output.values[i] * 256 + 333) / 666 + INT8_MIN;
-    features[i] = static_cast<int8_t>(clamp<int32_t>(value, INT8_MIN, INT8_MAX));
+#ifdef USE_TFLITE_AUDIO_ENGINE_LUT
+    // The table covers every value below the one that already saturates at INT8_MAX.
+    features[i] = output.values[i] < FEATURE_LUT_SIZE ? FEATURE_LUT.values[output.values[i]] : INT8_MAX;
+#else
+    features[i] = quantize_feature(output.values[i]);
+#endif
   }
   return true;
 }
 
-}  // namespace esphome::tflite_audio
+}  // namespace esphome::tflite_audio_engine
 
-#endif  // USE_TFLITE_MICRO_HELPER && ESP_PLATFORM
+#endif  // USE_ESP32

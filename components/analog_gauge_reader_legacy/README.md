@@ -63,7 +63,7 @@ The component allows you to define multiple dials. Each dial detects its needle 
 value_validator:
   id: ${id_prefix}_validator
   allow_negative_rates: true  # Analog gauges can go both ways
-  max_rate_change: 0.25
+  max_absolute_diff: 100
 
 analog_gauge_reader_legacy:
   id: analog_main

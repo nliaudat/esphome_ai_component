@@ -124,7 +124,8 @@ class TFLiteMicroHelper : public Component {
   void loop() override;
   void dump_config() override;
 
-  void set_tensor_arena_size(size_t size);
+  /// False when another task holds the model, which the main task does not wait for.
+  bool set_tensor_arena_size(size_t size);
   /// Point the helper at the model data in flash and its checksum, in one step.
   /// False while a model is loaded or loading. The build-wide resolver capacity is
   /// fixed from the configured models, so a replacement must not need more slots.
@@ -165,6 +166,8 @@ class TFLiteMicroHelper : public Component {
   const TfLiteTensor *input_tensor() const;
   TfLiteTensor *output_tensor();
 
+  /// The calls below, and invoke(), do not wait on the main loop: they are refused while another task uses this
+  /// model or invokes any model.
   bool run_inference_on_buffer(const uint8_t *src_data, size_t src_size);
   /// run_inference_on_buffer() plus output processing; nullopt (logged) on failure. The result is marked
   /// invalid when the output type has no classification mapping.
@@ -228,7 +231,7 @@ class TFLiteMicroHelper : public Component {
   friend class InferenceSession;
 
   /// Lock the lifecycle mutex, or report a same-task re-entry instead of blocking.
-  /// A task that is invoking a model never blocks here, whatever `wait` says.
+  /// The main task and a task that is invoking a model never block here, whatever `wait` says.
   class LockGuard {
    public:
     /// @param wait false to give up at once when another task holds the lock.
@@ -252,6 +255,10 @@ class TFLiteMicroHelper : public Component {
   /// Run on the main loop: deliver the pending result, then clear the slot.
   void dispatch_result_();
   bool on_main_task_() const { return xTaskGetCurrentTaskHandle() == this->main_task_; }
+  /// True inside a result callback, where the reserved result is read without the lock.
+  bool delivering_on_this_task_() const {
+    return this->on_main_task_() && this->dispatching_.load(std::memory_order_acquire);
+  }
   bool run_(const uint8_t *src_data, size_t src_size, int frame_width, int frame_height);
   /// Queue the result for delivery and deliver it right away on the main task.
   void finish_run_(bool succeeded);
@@ -330,11 +337,13 @@ class TFLiteMicroHelper : public Component {
   std::atomic<uint8_t> dispatching_{0};
   /// Mirrors is_failed() for other tasks, which must not read the component state the main loop changes.
   std::atomic<uint8_t> setup_failed_{0};
+  /// Limits the warning about a failed setup, which every frame of a consumer can reach. Used under the lifecycle lock.
+  RateLimiter<60000> setup_failed_warning_;
   /// Set once per re-entry so the nested error log cannot recurse forever.
   mutable std::atomic<uint8_t> reentry_reported_{0};
   /// True from the start of a run until its callback is delivered, so another
   /// task cannot overwrite the decoder before the callbacks read it.
-  bool result_reserved_{false};
+  std::atomic<uint8_t> result_reserved_{0};
   TfLiteStatus invoke_locked_();
   bool run_inference_on_buffer_locked_(const uint8_t *src_data, size_t src_size);
   bool run_locked_(const uint8_t *src_data, size_t src_size);

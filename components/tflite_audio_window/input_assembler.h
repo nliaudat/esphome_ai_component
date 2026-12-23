@@ -2,11 +2,12 @@
 
 #include "esphome/core/helpers.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 
-namespace esphome::tflite_audio {
+namespace esphome::tflite_audio_window {
 
 /// @brief Collects feature slices into the input of a model, and says when the model should run.
 ///
@@ -45,6 +46,8 @@ class InputAssembler {
       this->step_ = 0;
       return true;
     }
+    if (this->window_ == nullptr)
+      return false;  // released, or never given memory
     // Drop the oldest slice and append the new one.
     const size_t kept = (this->slices_ - 1) * this->slice_size_;
     std::memmove(this->window_.get(), this->window_.get() + this->slice_size_, kept);
@@ -70,6 +73,11 @@ class InputAssembler {
   uint8_t interval_{0};
 };
 
+/// True when a quantized output counts 256ths of a probability, which is how the detector reads its raw values.
+inline bool is_probability_quantization(bool is_int8, float scale, int zero_point) {
+  return std::fabs(scale - 1.0f / 256.0f) < 1e-6f && zero_point == (is_int8 ? INT8_MIN : 0);
+}
+
 /// The probability, 0-255, of one class of a model output. An int8 output has the same 1/256 scale as a uint8 one,
 /// offset by its zero point of -128.
 inline uint8_t class_probability(const uint8_t *output, size_t index) { return output[index]; }
@@ -77,4 +85,4 @@ inline uint8_t class_probability(const int8_t *output, size_t index) {
   return static_cast<uint8_t>(output[index] - INT8_MIN);
 }
 
-}  // namespace esphome::tflite_audio
+}  // namespace esphome::tflite_audio_window

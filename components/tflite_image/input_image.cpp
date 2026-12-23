@@ -62,6 +62,52 @@ bool ImageInputPipeline::fill(TfLiteTensor *input, const uint8_t *src, size_t si
              frame_width, frame_height);
     return false;
   }
+#ifdef USE_TFLITE_IMAGE_LUT
+  const bool scaled = frame_width != this->width_ || frame_height != this->height_;
+  if (this->channel_order_ == ChannelOrder::CHANNEL_ORDER_GRAY && this->channels_ != 1) {
+    ESP_LOGE(TAG, "A GRAY model needs a single-channel tensor");
+    return false;
+  }
+  const bool gray = this->channels_ == 1;
+  const bool swap = this->channel_order_ == ChannelOrder::CHANNEL_ORDER_BGR;
+
+  // Inversion, normalization and quantization only depend on the 0-255 source value, so they are
+  // evaluated once per value into a lookup table and every pixel is then a single table read.
+  auto build_lut = [this](auto *lut, auto convert) {
+    for (int value = 0; value < 256; value++)
+      lut[value] = convert(unit_value(static_cast<uint8_t>(value), this->invert_));
+  };
+
+  // One pass over the model's pixels, writing each element through the lookup table.
+  // The source frame is sampled with nearest-neighbour scaling: the source column steps with an
+  // accumulator instead of a division per pixel, and gives the same column as x * frame_width / width.
+  auto fill_with = [&](auto *dst, const auto *lut) {
+    size_t pixel = 0;
+    for (int y = 0; y < this->height_; y++) {
+      const size_t source_row = scaled ? static_cast<size_t>(y) * frame_height / this->height_ : y;
+      const uint8_t *row = src + source_row * frame_width * 3;
+      int source_x = 0;
+      int remainder = 0;
+      for (int x = 0; x < this->width_; x++, pixel++) {
+        const uint8_t *rgb = row + static_cast<size_t>(scaled ? source_x : x) * 3;
+        if (gray) {
+          dst[pixel] = lut[luminance(rgb)];
+        } else {
+          dst[pixel * 3] = lut[rgb[swap ? 2 : 0]];
+          dst[pixel * 3 + 1] = lut[rgb[1]];
+          dst[pixel * 3 + 2] = lut[rgb[swap ? 0 : 2]];
+        }
+        if (scaled) {
+          remainder += frame_width;
+          while (remainder >= this->width_) {
+            remainder -= this->width_;
+            source_x++;
+          }
+        }
+      }
+    }
+  };
+#else
   const bool scaled = frame_width != this->width_ || frame_height != this->height_;
   // Nearest-neighbour sampling of the source frame into the model's input size.
   auto source_pixel = [&](size_t pixel) -> size_t {
@@ -94,11 +140,32 @@ bool ImageInputPipeline::fill(TfLiteTensor *input, const uint8_t *src, size_t si
       }
     }
   };
+#endif  // USE_TFLITE_IMAGE_LUT
   if (input->data.raw == nullptr) {
     ESP_LOGE(TAG, "Input tensor has no data");
     return false;
   }
   switch (input->type) {
+#ifdef USE_TFLITE_IMAGE_LUT
+#ifdef USE_TFLITE_IMAGE_FLOAT32
+    case kTfLiteFloat32:
+      build_lut(this->lut_f32_, [this](float unit) { return this->normalize_ ? unit / 255.0f : unit; });
+      fill_with(input->data.f, this->lut_f32_);
+      return true;
+#endif
+    case kTfLiteUInt8:
+      build_lut(this->lut_8_, [this, input](float unit) {
+        return static_cast<uint8_t>(quantized_value(input, unit, this->normalize_, 0, UINT8_MAX));
+      });
+      fill_with(input->data.uint8, this->lut_8_);
+      return true;
+    case kTfLiteInt8:
+      build_lut(reinterpret_cast<int8_t *>(this->lut_8_), [this, input](float unit) {
+        return static_cast<int8_t>(quantized_value(input, unit, this->normalize_, INT8_MIN, INT8_MAX));
+      });
+      fill_with(input->data.int8, reinterpret_cast<const int8_t *>(this->lut_8_));
+      return true;
+#else
     case kTfLiteFloat32:
       fill_with(input->data.f, [this](float unit) { return this->normalize_ ? unit / 255.0f : unit; });
       return true;
@@ -112,6 +179,7 @@ bool ImageInputPipeline::fill(TfLiteTensor *input, const uint8_t *src, size_t si
         return static_cast<int8_t>(quantized_value(input, unit, this->normalize_, INT8_MIN, INT8_MAX));
       });
       return true;
+#endif  // USE_TFLITE_IMAGE_LUT
     default:
       break;
   }

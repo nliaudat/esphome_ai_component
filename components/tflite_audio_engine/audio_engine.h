@@ -2,8 +2,9 @@
 
 #include "esphome/core/defines.h"
 
-// ESP_PLATFORM: host tests build the runtime define without having FreeRTOS or the audio frontend.
-#if defined(USE_TFLITE_MICRO_HELPER) && defined(ESP_PLATFORM)
+#ifdef USE_ESP32
+
+#include "audio_consumer.h"
 
 #include "esphome/components/microphone/microphone_source.h"
 #include "esphome/components/ring_buffer/ring_buffer.h"
@@ -23,12 +24,7 @@
 #include <frontend.h>
 #include <frontend_util.h>
 
-namespace esphome::tflite_audio {
-
-/// Spectrogram features per slice, which is what the streaming wake word models are trained on.
-static constexpr size_t FEATURE_COUNT = 40;
-
-class TFLiteAudio;
+namespace esphome::tflite_audio_engine {
 
 /// @brief One audio capture and feature extraction for every model on the same microphone.
 /// A task of its own turns the audio into spectrogram features once and hands each slice to the models that are
@@ -51,7 +47,7 @@ class AudioEngine final : public Component
 
   /// Code generation calls this once, before adding the models.
   void init_models(size_t count) { this->models_.init(count); }
-  void add_model(TFLiteAudio *model) { this->models_.push_back(model); }
+  void add_model(AudioConsumer *model) { this->models_.push_back(model); }
   void set_microphone_source(microphone::MicrophoneSource *source) { this->microphone_source_ = source; }
   void set_features_step_size(uint8_t ms) { this->features_step_size_ = ms; }
   void set_task_stack_in_psram(bool in_psram) { this->task_stack_in_psram_ = in_psram; }
@@ -66,19 +62,22 @@ class AudioEngine final : public Component
   void run_();
   /// Consume samples until the frontend emits a slice; false when it needs more samples.
   bool generate_features_(const int16_t *samples, size_t count, int8_t *features, size_t *consumed);
-  /// Create the task for the models that are waiting to listen.
+  /// Whether an OTA update asks the task to pause; asked again before each load and inference.
+  bool is_paused_() const;
+  /// Create the task for the models that are waiting to listen, and start the audio.
   void start_task_();
   /// Stop every model, after a failure that none of them can work around.
   void abort_models_();
 
   microphone::MicrophoneSource *microphone_source_{nullptr};
-  FixedVector<TFLiteAudio *> models_;
+  FixedVector<AudioConsumer *> models_;
   std::weak_ptr<ring_buffer::RingBuffer> ring_buffer_;
   Mutex ring_buffer_mutex_;  // guards ring_buffer_, which a microphone callback may read as it is replaced
   struct FrontendConfig frontend_config_{};
   struct FrontendState frontend_state_{};
   EventGroupHandle_t event_group_{nullptr};
   StaticTask task_;
+  RateLimiter<10000> full_buffer_warning_;
 
   BaseType_t task_core_{tskNO_AFFINITY};
   uint16_t ring_buffer_duration_ms_{120};
@@ -87,6 +86,6 @@ class AudioEngine final : public Component
   bool task_stack_in_psram_{false};
 };
 
-}  // namespace esphome::tflite_audio
+}  // namespace esphome::tflite_audio_engine
 
-#endif  // USE_TFLITE_MICRO_HELPER && ESP_PLATFORM
+#endif  // USE_ESP32

@@ -2,7 +2,8 @@
 
 #include "esphome/core/helpers.h"
 
-// ESP_PLATFORM rather than USE_ESP32: host tests define the latter without having FreeRTOS.
+// ESP_PLATFORM is set by ESP-IDF builds, which have the FreeRTOS static semaphore API. Every other build, such as host
+// tests, falls back to the core Mutex.
 #ifdef ESP_PLATFORM
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -57,10 +58,11 @@ class InvokeLock {
   explicit InvokeLock(bool wait = true) : acquired_(!held_by_current_task()) {
     if (!this->acquired_)
       return;
-    if (wait)
+    if (wait) {
       internal::invoke_mutex().lock();
-    else if (!internal::invoke_mutex().try_lock())
+    } else if (!internal::invoke_mutex().try_lock()) {
       this->acquired_ = false;
+    }
     if (this->acquired_)
       internal::holds_invoke_mutex() = true;
   }

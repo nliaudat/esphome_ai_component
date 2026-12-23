@@ -101,7 +101,13 @@ The server runs as an unprivileged user whose UID/GID are set at build time with
   PUID=1026 PGID=100 docker-compose -f synology_container_compose.yaml up -d --build
   ```
 
-If you change `PUID`/`PGID` later, rebuild the image (`--build`).
+**Upgrading from a version that ran as root:** the existing `uploads/<device>` folders still belong to root, so uploads answer 500 with `Permission denied` in the container log. Change their owner too (use your `PUID:PGID`):
+
+```bash
+sudo chown -R 1000:1000 uploads
+```
+
+If you change `PUID`/`PGID` later, rebuild the image (`--build`) and run the same `chown -R`.
 
 **For Synology Users:**
 Use `synology_container_compose.yaml`. This version uses `network_mode: host` and maps the entire `/volume1/docker/esphome-data-collector` directory.
