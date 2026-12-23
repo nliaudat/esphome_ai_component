@@ -52,7 +52,10 @@ copied on 2026-12-10 and updated on 2026-12-19. The copies build on ESPHome **20
 - `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
   `__init__.py`, as they are not in 2026.12. `README.md` is added.
 - `tflite_audio_engine/__init__.py`: `RING_BUFFER_DURATION_SCHEMA` keeps `cv.All` with `cv.Range`, as
-  `cv.time_period_range()` is not in 2026.12.
+  `cv.time_period_range()` is not in 2026.12. The `use_lut` option is removed, as no schema accepted it; the
+  feature table is always compiled in.
+- `tflite_image`: the lookup tables share their storage, and the float table is only compiled in
+  (`USE_TFLITE_IMAGE_FLOAT32`) when a model has a float32 input.
 - `tflite_wake_word/__init__.py`: `CONF_ON_WAKE_WORD_DETECTED` is defined there, as
   `esphome.components.const` does not have it in 2026.12.
 - The runtime copies keep their edits for esp-tflite-micro 1.4.4 with esp-nn 1.6.0 (`tflite_micro_runtime`,
