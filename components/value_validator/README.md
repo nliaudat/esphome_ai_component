@@ -47,7 +47,7 @@ value_validator:
 - **max_absolute_diff** *(default: 100)*: Largest change accepted from a single frame
 - **max_flow_rate** *(default: 0, disabled)*: Largest change per minute, in the units of the last digit. A single frame may change by `max_flow_rate x minutes since the last accepted frame + flow_margin`, and never more than `max_absolute_diff`
 - **flow_margin** *(default: 1)*: Units added to the flow limit
-- **small_negative_tolerance** *(default: 5)*: Allow negative changes up to this many units when `allow_negative_rates` is `false`
+- **small_negative_tolerance** *(default: 5)*: Allow negative changes up to this many units when `allow_negative_rates` is `false`, and never more than `max_absolute_diff`
 - **enable_smart_validation** *(default: true)*: `false` skips the change limits and the confirmation
 
 ### Confirmation
@@ -130,7 +130,7 @@ analog_gauge_reader_legacy:
 The validator publishes a value exactly as it was read, or rejects the frame. It never combines digits from several frames.
 
 1. **Confidence**: a digit that differs from the last accepted value needs `per_digit_confidence_threshold`.
-2. **Limits**: a change within `max_absolute_diff` (and `max_flow_rate`, if set) is accepted at once. With `allow_negative_rates: false`, a decrease may not exceed `small_negative_tolerance`.
+2. **Limits**: a change within `max_absolute_diff` (and `max_flow_rate`, if set) is accepted at once. With `allow_negative_rates: false`, a decrease may not exceed `small_negative_tolerance` or `max_absolute_diff`; `max_flow_rate` does not apply to it.
 3. **Confirmation**: a value outside the limits, higher or lower, is accepted only after `max_consecutive_rejections` frames that agree with each other, span at least `confirmation_time`, and have every digit at `high_confidence_threshold` or above. Low-confidence frames neither count nor reset the count; a frame within the limits or a disagreeing confident frame does.
 
 A misread that stays identical and confident for the whole confirmation period, such as constant glare, is still accepted. The same rule brings the value back once the camera reads correctly.
@@ -142,7 +142,7 @@ Optional sensors that expose the validator's internal state to Home Assistant:
 - **rejection_count_sensor**: Current count of consecutive rejected readings (0 during normal operation)
 - **raw_reading_sensor**: The value as read, before any validation or dial correction
 - **validator_state_sensor**: Text state — one of `initializing`, `normal`, `rejecting`, `stuck`
-- **validated_value_sensor**: The validated float reading (with dial fraction when analog_gauge_reader_legacy is active). **Only published on accepted readings** — if the reading is rejected, this sensor's value does not change. This allows comparing the raw `value_sensor` (always updated) against the validated value to debug validation issues.
+- **validated_value_sensor**: The validated float reading (with dial fraction when analog_gauge_reader_legacy is active). **Only published on accepted readings** — if the reading is rejected, this sensor's value does not change. Compare it with `raw_reading_sensor`, which is also updated for rejected readings, to debug validation issues.
 
 These enable HA automations (e.g., notify when rejection count exceeds a threshold) and make debugging stuck episodes possible without reading ESP logs.
 
@@ -155,96 +155,6 @@ When the value_validator is configured together with `meter_reader_tflite`:
 | **No validator** | Published on valid + high confidence only | N/A |
 | **Validator + accepted** | Published | Published (validated float) |
 | **Validator + rejected** | Not published | Not published |
-
-## Persistent State
-
-- **persist_state** *(default: false)*: When enabled, saves `last_valid_reading` to flash across reboots. Prevents the validator from starting fresh after power cycles, avoiding the risk of accepting a bad first reading.
-
-## Integration Examples
-
-### Meter Reader TFLite
-```yaml
-value_validator:
-  id: water_validator
-  allow_negative_rates: false
-  max_absolute_diff: 300
-  strict_confidence_check: true
-  per_digit_confidence_threshold: 0.95
-  high_confidence_threshold: 0.95
-  max_consecutive_rejections: 10
-  small_negative_tolerance: 5
-  persist_state: true
-  # Optional diagnostic sensors
-  rejection_count_sensor:
-    name: "Validator Rejection Count"
-  raw_reading_sensor:
-    name: "Validator Raw Reading"
-  validator_state_sensor:
-    name: "Validator State"
-
-meter_reader_tflite:
-  validator: water_validator
-  # ... other config
-```
-
-### SSOCR Reader (Optional Validator)
-The validator is optional provided the component supports it (e.g., `ssocr_reader_runner` (or the legacy readers)).
-
-```yaml
-ssocr_reader_runner:
-  # validator: my_validator # Optional: Comment out if not needed
-  # ... other config
-```
-
-### Multiple Instance Example
-```yaml
-value_validator:
-  - id: digital_validator
-    strict_confidence_check: true
-  - id: analog_validator
-    allow_negative_rates: true
-
-meter_reader_tflite:
-  validator: digital_validator
-  # ...
-
-analog_gauge_reader_legacy:
-  validator: analog_validator
-  # ...
-```
-
-## How a Reading Is Judged
-
-The validator publishes a value exactly as it was read, or rejects the frame. It never combines digits from several frames.
-
-1. **Confidence**: a digit that differs from the last accepted value needs `per_digit_confidence_threshold`.
-2. **Limits**: a change within `max_absolute_diff` (and `max_flow_rate`, if set) is accepted at once. With `allow_negative_rates: false`, a decrease may not exceed `small_negative_tolerance`.
-3. **Confirmation**: a value outside the limits, higher or lower, is accepted only after `max_consecutive_rejections` frames that agree with each other, span at least `confirmation_time`, and have every digit at `high_confidence_threshold` or above. Low-confidence frames neither count nor reset the count; a frame within the limits or a disagreeing confident frame does.
-
-A misread that stays identical and confident for the whole confirmation period, such as constant glare, is still accepted. The same rule brings the value back once the camera reads correctly.
-
-## Diagnostic Sensors
-
-Optional sensors that expose the validator's internal state to Home Assistant:
-
-- **rejection_count_sensor**: Current count of consecutive rejected readings (0 during normal operation)
-- **raw_reading_sensor**: The value as read, before any validation or dial correction
-- **validator_state_sensor**: Text state — one of `initializing`, `normal`, `rejecting`, `stuck`
-- **validated_value_sensor**: The validated float reading (with dial fraction when analog_gauge_reader_legacy is active). **Only published on accepted readings** — if the reading is rejected, this sensor's value does not change. This allows comparing the raw `value_sensor` (always updated) against the validated value to debug validation issues.
-
-These enable HA automations (e.g., notify when rejection count exceeds a threshold) and make debugging stuck episodes possible without reading ESP logs.
-
-### Publishing Behavior
-
-When the value_validator is configured together with `meter_reader_tflite`:
-
-| Scenario | `value_sensor` (meter_reader) | `validated_value_sensor` (validator) |
-|----------|-------------------------------|---------------------------------------|
-| **No validator** | Published on valid + high confidence only | N/A |
-| **Validator + valid** | Published always (raw digits) | Published (validated float) |
-| **Validator + rejected** | Published always (raw digits) | **Frozen** (last valid value) |
-
-This makes it easy to spot when the validator is filtering readings: the raw sensor shows every attempt, while the validated sensor only updates on accepted values.
 
 ## Persistent State
 

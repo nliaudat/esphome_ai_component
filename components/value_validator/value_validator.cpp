@@ -79,7 +79,10 @@ bool ValueValidator::within_limits_(int from, int to, uint32_t elapsed_ms) const
   }
   if (diff >= 0)
     return diff <= allowed;
-  return -diff <= (this->config_.allow_negative_rates ? allowed : this->config_.small_negative_tolerance);
+  if (this->config_.allow_negative_rates)
+    return -diff <= allowed;
+  // The flow limit does not apply to a small correction, but the absolute limit does.
+  return -diff <= std::min(this->config_.small_negative_tolerance, this->config_.max_absolute_diff);
 }
 
 bool ValueValidator::accept_(int value, int &validated_reading) {
