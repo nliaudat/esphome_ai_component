@@ -1,6 +1,6 @@
 # Digit recognizer models
 
-Models for [`meter_reader_tflite`](../components/meter_reader_tflite). All take a 32×20 RGB digit (uint8) and return 10 classes (0–9). Files are named `digit_recognizer_<version>_quantized_integer_quant_uint8.tflite`; the matching `.txt` lists the layers.
+Models for [`meter_reader_tflite`](../components/meter_reader_tflite), in `.tflite` form (below) and, for v43, `.espdl` form ([ESP-DL](#esp-dl)). All take a 32×20 RGB digit (uint8) and return 10 classes (0–9). Files are named `digit_recognizer_<version>_quantized_integer_quant_uint8.tflite`; the matching `.txt` lists the layers.
 
 Updated 2026-12-26, from the [digit_recognizer](https://github.com/nliaudat/digit_recognizer) December 2026 exports.
 
@@ -59,7 +59,7 @@ On the two models timed on both chips, the ESP32-S3 is 8 to 9 times faster than 
 
 ## ESP-DL
 
-`digit_recognizer_v43_esp32.espdl` (ESP32) and `digit_recognizer_v43_esp32s3.espdl` (ESP32-S3) are the v43 model for [ESP-DL](../components/espdl_runtime) (int8 input, float output). Use the file for your chip. Use it with `espdl_runtime` and `meter_reader_tflite: model:`. Its accuracy and speed have not been measured here; the tables above are for the `.tflite` files.
+`digit_recognizer_v43_esp32.espdl` (ESP32) and `digit_recognizer_v43_esp32s3.espdl` (ESP32-S3) are the v43 model for [ESP-DL](../components/espdl_runtime) (int8 input, float output). Use the file for your chip. Use it with `espdl_runtime` and `meter_reader_tflite: model:`. The tables above are for the `.tflite` files. On one ESP32-S3 camera, the ESP-DL S3 file took 179 ms for 8 digits and the `.tflite` file 170 ms ([comparison](../components/espdl_runtime/PERFORMANCE.md)); its accuracy on a test set has not been compared.
 
 ## Usage
 

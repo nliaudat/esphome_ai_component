@@ -8,8 +8,6 @@ Loads an [ESP-DL](https://github.com/espressif/esp-dl) model (`.espdl`) and runs
 ```yaml
 external_components:
   - source: github://nliaudat/esphome_ai_component
-    components: [espdl_runtime, meter_reader_tflite, esp32_camera_utils,
-                 tflite_model_source, tflite_output_processor]
 
 espdl_runtime:
   - id: digit_model

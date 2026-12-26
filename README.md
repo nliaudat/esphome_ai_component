@@ -27,6 +27,7 @@ Unlike other solutions that are standalone firmwares, this is a **native ESPHome
 Beyond just a meter reader, this project provides a robust foundation for **any** ESP32 AI project:
 
 *   **`tflite_micro_runtime`**: A standalone, reusable TFLite Micro runtime supporting **image** (single-shot) and **audio** (streaming) model types, with local/remote model fetching, CRC32 verification, and configuration read from the model itself. `meter_reader_tflite` references a runtime entry by ID; the loader/debug/op/memory/output building blocks are auto-loaded.
+*   **`espdl_runtime`** (alpha): runs ESP-DL (`.espdl`) models for `meter_reader_tflite`, as an alternative to TFLite Micro.
 *   **Memory Safe & Optimized**: Written in modern **Safe C++**. We use `std::span`, zero-copy buffers, and `esp-nn` hardware acceleration to squeeze every drop of performance while preventing crashes and memory leaks.
 *   **Production Ready**: Designed for 24/7 operation with robust error handling and watchdog protections.
 
@@ -189,7 +190,17 @@ meter_reader_tflite:
   crop_zones_global: my_crop_zones
 ```
 
-> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is the `rotation` option of `meter_reader_tflite`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` (or [`espdl_runtime`](./components/espdl_runtime)) entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is the `rotation` option of `meter_reader_tflite`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+
+> **ESP-DL models (alpha):** replace the `tflite_micro_runtime` entry by an `espdl_runtime` entry with the same `id`, and use the `.espdl` file exported for your chip (the build refuses the other kind):
+>
+> ```yaml
+> espdl_runtime:
+>   - id: my_digit_model
+>     model: "models/digit_recognizer_v43_esp32s3.espdl"   # ESP32-S3
+> ```
+>
+> On an ESP32-S3, TFLite Micro was as fast or faster and used much less memory: see the [performance comparison](./components/espdl_runtime/PERFORMANCE.md).
 
 > **Model storage:** by default the model is stored in flash. `compressed: true` stores it as a zlib stream and inflates it into RAM while loaded. A `type: filesystem` model is read from a mounted SD card (`sd_mmc_card` from [n-serrette/esphome_sd_card](https://github.com/n-serrette/esphome_sd_card), mounted at `/sdcard`); the firmware keeps only its path, size and CRC32, and a missing or different file fails to load. The two options cannot be combined. See [Compressed models](./components/meter_reader_tflite/README.md#compressed-models) and [Model on an SD card](./components/meter_reader_tflite/README.md#model-on-an-sd-card).
 

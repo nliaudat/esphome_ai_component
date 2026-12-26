@@ -15,7 +15,7 @@ Download full repo or git clone
  - [ ] meter_reader_tflite :
  Start with a minimal config with no camera window (zoom)
  Copy the model you choose from ./model to the config.yaml directory
- Declare it in the `tflite_micro_runtime:` entry with `model: "digit_recognizer_v4_10cls_RGB.tflite"` (its ID is then referenced by `meter_reader_tflite: model: <runtime_id>`)
+ Declare it in the `tflite_micro_runtime:` entry with `model: "digit_recognizer_v4_10cls_RGB.tflite"` (its ID is then referenced by `meter_reader_tflite: model: <runtime_id>`). For an ESP-DL `.espdl` model, use an `espdl_runtime:` entry instead (see components/espdl_runtime/README.md)
   - [ ] packages :
  Select the board by commenting or not the board include
 
