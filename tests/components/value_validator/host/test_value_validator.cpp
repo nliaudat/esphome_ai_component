@@ -117,6 +117,19 @@ static void test_small_decrease_and_hallucination() {
   CHECK(feed(w, "11111") == 11111);  // Identical digits next to the last value are real
 }
 
+static void test_decrease_respects_absolute_limit() {
+  ValueValidator v;
+  v.set_max_absolute_diff(1);  // Tighter than the default negative tolerance of 5
+  start(v, "00123");
+  CHECK(feed(v, "00120") == -1);
+  CHECK(feed(v, "00122") == 122);
+
+  ValueValidator w;
+  w.set_max_flow_rate(0.1f);  // The flow limit is for consumption, not for small corrections
+  start(w, "00123");
+  CHECK(feed(w, "00120") == 120);
+}
+
 static void test_first_reading_and_restore() {
   esphome::g_has_stored = false;
   ValueValidator v;
@@ -156,6 +169,7 @@ int main() {
   test_confirmation_needs_time_and_agreement();
   test_flow_limit_scales_with_time();
   test_small_decrease_and_hallucination();
+  test_decrease_respects_absolute_limit();
   test_first_reading_and_restore();
   test_single_value_overload();
   printf("%s (%d failures)\n", failures == 0 ? "PASSED" : "FAILED", failures);

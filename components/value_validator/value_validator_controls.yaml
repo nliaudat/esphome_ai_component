@@ -63,7 +63,7 @@ number:
     restore_value: true
     set_action:
       - lambda: |-
-          id(${id_prefix}_validator)->set_max_absolute_diff((int)x);
+          id(${id_prefix}_validator)->set_max_absolute_diff(static_cast<int>(x));
 
   # Max Flow Rate (units of the last digit per minute, 0 disables it)
   - platform: template
@@ -99,7 +99,7 @@ number:
     restore_value: true
     set_action:
       - lambda: |-
-          id(${id_prefix}_validator)->set_confirmation_time((uint32_t) (x * 60000));
+          id(${id_prefix}_validator)->set_confirmation_time(static_cast<uint32_t>(x * 60000));
 
   # High Confidence Threshold
   - platform: template
