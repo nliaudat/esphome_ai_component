@@ -6,14 +6,14 @@ namespace meter_reader_tflite {
 
 static const char *const TAG = "tflite_coordinator";
 
-int TFLiteCoordinator::to_processor_input_type(model_rt::InputType input_type) {
+int TFLiteCoordinator::to_processor_input_type(InputType input_type) {
   switch (input_type) {
-    case model_rt::InputType::INPUT_TYPE_FLOAT32:
+    case InputType::INPUT_TYPE_FLOAT32:
       return static_cast<int>(esp32_camera_utils::ImageProcessorInputType::kInputTypeFloat32);
-    case model_rt::InputType::INPUT_TYPE_UINT8:
-    case model_rt::InputType::INPUT_TYPE_INT8:
+    case InputType::INPUT_TYPE_UINT8:
+    case InputType::INPUT_TYPE_INT8:
       return static_cast<int>(esp32_camera_utils::ImageProcessorInputType::kInputTypeUInt8);
-    case model_rt::InputType::INPUT_TYPE_UNKNOWN:
+    case InputType::INPUT_TYPE_UNKNOWN:
     default:
       return static_cast<int>(esp32_camera_utils::ImageProcessorInputType::kInputTypeUnknown);
   }
@@ -39,21 +39,39 @@ bool TFLiteCoordinator::load_model() {
 
 void TFLiteCoordinator::unload_model(bool reset_config) {
   std::lock_guard<std::mutex> lock(this->model_mutex_);
-  if (this->tflite_ != nullptr && this->tflite_->unload_model(reset_config)) {
-    this->model_spec_ = {};
-  }
+  if (this->tflite_ == nullptr)
+    return;
+#ifdef USE_METER_READER_ESPDL
+  this->tflite_->unload_model();
+#else
+  if (!this->tflite_->unload_model(reset_config))
+    return;
+#endif
+  this->model_spec_ = {};
 }
 
 bool TFLiteCoordinator::is_model_loaded() const {
   return this->tflite_ != nullptr && this->tflite_->is_model_loaded();
 }
 
-model_rt::ModelSpec TFLiteCoordinator::get_model_spec() const {
+ModelSpec TFLiteCoordinator::get_model_spec() const {
   if (!this->is_model_loaded()) {
     this->model_spec_ = {};
-  } else if (const auto spec = this->tflite_->get_model_spec(); spec.input_width > 0) {
-    this->model_spec_ = spec;
+    return this->model_spec_;
   }
+#ifdef USE_METER_READER_ESPDL
+  // Read once: the runtime's getter waits while the inference task runs the model.
+  if (this->model_spec_.input_width == 0) {
+    const auto spec = this->tflite_->get_model_spec();
+    if (spec.input_width > 0)
+      this->model_spec_ = {spec.input_width, spec.input_height, 3, InputType::INPUT_TYPE_UINT8};
+  }
+#else
+  // This runtime reports an empty spec while the inference task runs the model,
+  // so the last one read is returned then.
+  if (const auto spec = this->tflite_->get_model_spec(); spec.input_width > 0)
+    this->model_spec_ = spec;
+#endif
   return this->model_spec_;
 }
 

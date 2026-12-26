@@ -10,16 +10,16 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
 
 | Component | Pull request | Commit |
 |---|---|---|
-| `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | `7367b1087d2c` |
+| `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | `dd4e195a9972` |
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `c30e2ee7e3a8` |
 | `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `da0dd47b2d2c` |
-| `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `e4636d79fa82` |
+| `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `18b0af2a1066` |
 | `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `3113df4415c0` |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `a48f4f6a05ba` |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `f23731f4cee7` |
 | `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `3997c59838f1` |
 | `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `433496980373` |
-| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `4244f8ebe9b5` |
+| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `f545adf30ee6` |
 | `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `b0b045c153cb` |
 | `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | `d0de55d31c88` |
 | `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | `16d16b9f364c` |
@@ -39,9 +39,20 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
 | `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `3d40ff8e8674` |
 | `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `4569bb74a601` |
 | `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `106186b13f86` |
+| `espdl_runtime` | [#24798](https://github.com/esphome/esphome/pull/24798) | `d99f1cadf788` |
+| `espdl_image`, `image_fill` | [#24800](https://github.com/esphome/esphome/pull/24800) | `68a913165351` |
+| `const` | [#24799](https://github.com/esphome/esphome/pull/24799) | `53f1eb930851` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
 #22766 one.
+
+## Using the copies or the pull requests
+
+- [`tflite_internal_components.yaml`](../tflite_internal_components.yaml) builds from these copies. All
+  the configurations of this repository include it.
+- [`tflite_external_components.yaml`](../tflite_external_components.yaml) loads the components of the
+  table above from their pull request heads. `tools/sync_esphome.py` generates it from the table. The
+  heads do not carry the local changes below, so a build can fail.
 
 ## Local changes
 
@@ -60,6 +71,7 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
 
 ## Local only
 
+- `espdl_runtime/README.md` and `PERFORMANCE.md` document the ESP-DL components.
 - `tflite_wake_word` is the head of #24144 (the `micro_wake_word` drop-in, with the voice activity model and the
   `output_index` and `inference_interval` options), plus what that pull request leaves out: `DetectionEvent`
   callbacks, trained languages, `get_model_by_id()`, `get_vad_state()` and `set_vad_enabled()`, the default
@@ -79,13 +91,13 @@ the `micro_wake_word` pull requests ([#23387](https://github.com/esphome/esphome
 
 ## Updating the copies
 
-`python script/sync_esphome.py --check` lists the pull requests that moved. Without `--check` it merges
+`python tools/sync_esphome.py --check` lists the pull requests that moved. Without `--check` it merges
 their changes into the copies, keeping the local edits, and records the new commits. `--test` then
 validates and compiles what has uncommitted changes. `--markers` writes a conflicting file with conflict
 markers to resolve by hand. A pull request that adds or splits a component needs its row added by hand.
 
 ## When a pull request is merged
 
-Remove its folder here and its name from the `components:` lists, so the build uses the
-version in ESPHome. The merged version may differ from the copy (option names, defaults), so
+Remove its folder and its table row here, then run `python tools/sync_esphome.py`, so the build
+uses the version in ESPHome. The merged version may differ from the copy (option names, defaults), so
 check its documentation.

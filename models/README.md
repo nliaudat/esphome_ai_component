@@ -59,7 +59,7 @@ On the two models timed on both chips, the ESP32-S3 is 8 to 9 times faster than 
 
 ## ESP-DL
 
-`digit_recognizer_v43_esp32.espdl` (ESP32) and `digit_recognizer_v43_esp32s3.espdl` (ESP32-S3) are the v43 model for [ESP-DL](../components/espdl_runtime) (int8 input, float output). Use the file for your chip. Use it with `espdl_runtime` and `meter_reader_tflite: model:`. The tables above are for the `.tflite` files. On one ESP32-S3 camera, the ESP-DL S3 file took 179 ms for 8 digits and the `.tflite` file 170 ms ([comparison](../components/espdl_runtime/PERFORMANCE.md)); its accuracy on a test set has not been compared.
+`digit_recognizer_v43_esp32.espdl` (ESP32) and `digit_recognizer_v43_esp32s3.espdl` (ESP32-S3) are the v43 model for [ESP-DL](../components/espdl_runtime) (int8 input, float output). Use the file for your chip. Use it with `espdl_image` and `meter_reader_tflite: model:`. The tables above are for the `.tflite` files. On one ESP32-S3 camera, the ESP-DL S3 file took 179 ms for 8 digits and the `.tflite` file 170 ms ([comparison](../components/espdl_runtime/PERFORMANCE.md)); its accuracy on a test set has not been compared.
 
 ## Usage
 

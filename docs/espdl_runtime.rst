@@ -3,12 +3,13 @@
 espdl_runtime
 =============
 
-**Status: alpha.** Checked on an ESP32-S3 with the v43 digit model. It compiles for
-the ESP32, where readings have not been checked on a board.
+**Status: alpha.** Compiled for the ESP32 and ESP32-S3; not run on a board.
 
-The ``espdl_runtime`` component loads an `ESP-DL <https://github.com/espressif/esp-dl>`__
-model (``.espdl``) and runs it for ``meter_reader_tflite``, whose ``model:`` takes
-the ID of either an ``espdl_runtime`` or a :doc:`tflite_micro_runtime` entry.
+The ``espdl_image`` component runs an `ESP-DL <https://github.com/espressif/esp-dl>`__
+image model (``.espdl``) for ``meter_reader_tflite``, whose ``model:`` takes the ID
+of either an ``espdl_image`` or a :doc:`tflite_micro_runtime` entry. ``espdl_image``,
+``espdl_runtime`` and ``image_fill`` are copies of ESPHome pull requests
+(``components/VENDORED.md``).
 
 Requires ESPHome **2026.12** or later.
 
@@ -20,7 +21,7 @@ Configuration
     external_components:
       - source: github://nliaudat/esphome_ai_component
 
-    espdl_runtime:
+    espdl_image:
       - id: digit_model
         model: "models/digit_recognizer_v43_esp32s3.espdl"  # the file for your chip
 
@@ -29,7 +30,8 @@ Configuration
       # ... camera, crop zones, sensors, as with a TFLite model
 
 To switch from TFLite Micro, replace the ``tflite_micro_runtime`` entry by an
-``espdl_runtime`` entry with the same ``id``.
+``espdl_image`` entry with the same ``id``. A plain ``espdl_runtime`` entry is
+refused: it does not convert the camera's pixels to the model's input.
 
 One file per chip
 -----------------
@@ -62,8 +64,11 @@ Configuration variables
 - **id** (*Required*): The ID to give to ``meter_reader_tflite: model:``.
 - **model** (*Required*): Local path, git shorthand or ``http(s)`` URL of an
   ``.espdl`` file, built into the firmware.
-- **input_scale** (*Optional*, float): Value of one pixel step. Defaults to
-  ``1/255``, for a model trained on values from 0 to 1.
+- **input_order** (*Optional*): ``RGB`` (default) or ``BGR``.
+- **mean**, **std** (*Optional*, float): The model's input is
+  ``(pixel - mean) / std``. Default to ``0`` and ``255``, for a model trained on
+  values from 0 to 1.
+- **invert** (*Optional*, boolean): Invert the pixels. Defaults to ``false``.
 - **output_processing** (*Optional*): ``argmax`` (default), ``softmax``,
   ``qat_quantized`` or ``auto_detect``. Use ``argmax`` for a model ending in softmax.
 - **scale_factor** (*Optional*, float): Divides the class index. Defaults to ``1.0``.
@@ -81,13 +86,14 @@ Limits
   int8 or int16.
 - One build of ``meter_reader_tflite`` uses one runtime.
 - The model cannot be read from a filesystem or stored compressed.
-- There is no tensor arena: the arena sensors report the heap taken by loading the
-  model.
+- The runtime reports no memory figures: the tensor arena and arena efficiency
+  sensors read 0.
 
 Performance
 -----------
 
-The v43 model on the same ESP32-S3 camera, 8 digits (2026-12-26):
+The v43 model on the same ESP32-S3 camera, 8 digits (2026-12-26, measured with
+this repository's earlier ``espdl_runtime``):
 
 .. list-table::
     :header-rows: 1

@@ -27,7 +27,7 @@ Unlike other solutions that are standalone firmwares, this is a **native ESPHome
 Beyond just a meter reader, this project provides a robust foundation for **any** ESP32 AI project:
 
 *   **`tflite_micro_runtime`**: A standalone, reusable TFLite Micro runtime supporting **image** (single-shot) and **audio** (streaming) model types, with local/remote model fetching, CRC32 verification, and configuration read from the model itself. `meter_reader_tflite` references a runtime entry by ID; the loader/debug/op/memory/output building blocks are auto-loaded.
-*   **`espdl_runtime`** (alpha): runs ESP-DL (`.espdl`) models for `meter_reader_tflite`, as an alternative to TFLite Micro.
+*   **`espdl_image`** (alpha): runs ESP-DL (`.espdl`) models for `meter_reader_tflite`, as an alternative to TFLite Micro.
 *   **Memory Safe & Optimized**: Written in modern **Safe C++**. We use `std::span`, zero-copy buffers, and `esp-nn` hardware acceleration to squeeze every drop of performance while preventing crashes and memory leaks.
 *   **Production Ready**: Designed for 24/7 operation with robust error handling and watchdog protections.
 
@@ -40,7 +40,7 @@ The repository allows you to use specific components based on your needs:
 | Component | Description |
 |-----------|-------------|
 | **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. |
-| **[espdl_runtime](./components/espdl_runtime)** | Runs ESP-DL (`.espdl`) models for `meter_reader_tflite` (`model:`). Alpha. |
+| **[espdl_image](./components/espdl_runtime)** | Runs ESP-DL (`.espdl`) models for `meter_reader_tflite` (`model:`). Alpha. |
 | **[ssocr_reader_runner](./components/ssocr_reader_runner)** | Seven-segment OCR reader on the upstream `camera_decoder` + `seven_segment_ocr`, with `value_validator` and `flash_light_controller` support. Reads digital displays without AI. |
 | **[ssocr_reader_legacy](./components/ssocr_reader_legacy)** | The original self-contained SSOCR reader (bundled algorithm and `esp32_camera_utils` decoding). Kept for existing configurations. |
 | **[analog_gauge_reader_runner](./components/analog_gauge_reader_runner)** | Analog dial/gauge reader on the upstream `camera_decoder` + `gauge_needle_detector`, with `value_validator` and `flash_light_controller` support. Reads pointer positions without AI. |
@@ -190,12 +190,12 @@ meter_reader_tflite:
   crop_zones_global: my_crop_zones
 ```
 
-> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` (or [`espdl_runtime`](./components/espdl_runtime)) entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is the `rotation` option of `meter_reader_tflite`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
+> **Note:** `model:` must be an ID reference to a `tflite_micro_runtime` (or [`espdl_image`](./components/espdl_runtime)) entry; the old `model: "file.tflite"` string syntax inside `meter_reader_tflite` has been removed. Model parameters (input type/shape, `tensor_arena_size`, `output_processing`, ...) live on the runtime entry, and image rotation is the `rotation` option of `meter_reader_tflite`. See the [meter_reader_tflite README](./components/meter_reader_tflite) for details.
 
-> **ESP-DL models (alpha):** replace the `tflite_micro_runtime` entry by an `espdl_runtime` entry with the same `id`, and use the `.espdl` file exported for your chip (the build refuses the other kind):
+> **ESP-DL models (alpha):** replace the `tflite_micro_runtime` entry by an `espdl_image` entry with the same `id`, and use the `.espdl` file exported for your chip (the build refuses the other kind):
 >
 > ```yaml
-> espdl_runtime:
+> espdl_image:
 >   - id: my_digit_model
 >     model: "models/digit_recognizer_v43_esp32s3.espdl"   # ESP32-S3
 > ```

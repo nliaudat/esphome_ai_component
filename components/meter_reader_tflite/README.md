@@ -6,7 +6,7 @@ Model configuration is handled by the **`tflite_micro_runtime`** component. You 
 
 > **Note:** `model:` is a required **ID reference**. The old `model: "file.tflite"` string syntax has been removed — see [Migration from `tflite_micro_helper`](#migration-from-tflite_micro_helper) below.
 
-`model:` can also name an [`espdl_runtime`](../espdl_runtime) entry, which runs an ESP-DL (`.espdl`) model (alpha; one file per chip). See the [performance comparison](../espdl_runtime/PERFORMANCE.md).
+`model:` can also name an [`espdl_image`](../espdl_runtime) entry, which runs an ESP-DL (`.espdl`) model (alpha; one file per chip). See the [performance comparison](../espdl_runtime/PERFORMANCE.md).
 
 > **Requires ESPHome 2026.12 or later.**
 
@@ -217,7 +217,7 @@ The frame size comes from `esp32_camera.resolution` and the camera window.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `model` | ID | *required* | ID of the `tflite_micro_runtime` or [`espdl_runtime`](../espdl_runtime) entry |
+| `model` | ID | *required* | ID of the `tflite_micro_runtime` or [`espdl_image`](../espdl_runtime) entry |
 | `camera_id` | ID | *required on ESP32* | ID of the `esp32_camera` |
 | `validator` | ID | — | `value_validator` instance |
 | `confidence_threshold` | float 0–1 | `0.85` | Minimum confidence to publish |

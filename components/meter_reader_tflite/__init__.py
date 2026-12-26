@@ -120,7 +120,7 @@ MeterReaderTFLite = meter_reader_tflite_ns.class_(
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(MeterReaderTFLite),
-        # A tflite_micro_runtime or espdl_runtime id; final validation checks which
+        # A tflite_micro_runtime or espdl_image id; final validation checks which
         cv.Required(CONF_MODEL): cv.use_id(cg.Component),
         cv.Optional(CONF_VALIDATOR): cv.use_id(value_validator.ValueValidator)
         if value_validator
@@ -240,6 +240,30 @@ def _is_runtime(id_type, runtime):
     return runtime is not None and id_type.inherits_from(runtime)
 
 
+def _validate_espdl_model(config, domain):
+    """The meter hands over uint8 crops, which only espdl_image converts."""
+    # A plain espdl_runtime entry copies the bytes into the int8 input tensor
+    # unchanged: same size, wrong readings, no error.
+    if domain != "espdl_image":
+        raise cv.Invalid(
+            "An ESP-DL model for a meter must be an espdl_image entry, not "
+            f"{domain}",
+            path=[CONF_MODEL],
+        )
+    model = fv.get_declaring_config(config[CONF_MODEL])
+    if "frame_width" in model:
+        raise cv.Invalid(
+            "Remove frame_width and frame_height from the espdl_image entry: the "
+            "meter already scales each crop to the model's size",
+            path=[CONF_MODEL],
+        )
+    if CONF_INPUT_ORDER in config or config[CONF_NORMALIZE]:
+        raise cv.Invalid(
+            "With an ESP-DL model, set input_order, mean and std on the "
+            "espdl_image entry; remove input_order and normalize here"
+        )
+
+
 def _final_validate(config):
     """Check the referenced model runtime and decoder."""
     # The meter runs one inference per digit, in a batch, while holding its model
@@ -254,14 +278,16 @@ def _final_validate(config):
         or _is_runtime(model_type, EspdlRuntime)
     ):
         raise cv.Invalid(
-            "model must be the id of a tflite_micro_runtime or espdl_runtime entry",
+            "model must be the id of a tflite_micro_runtime or espdl_image entry",
             path=[CONF_MODEL],
         )
+    if _is_runtime(model_type, EspdlRuntime):
+        _validate_espdl_model(config, id_path[0])
     runtime = fv.get_declaring_config(config[CONF_MODEL])
     if runtime.get("on_result"):
         raise cv.Invalid(
-            "meter_reader_tflite cannot use a tflite_micro_runtime that has "
-            "on_result: remove on_result, or use the meter's value_sensor",
+            "meter_reader_tflite cannot use a model that has on_result: remove "
+            "on_result, or use the meter's value_sensor",
             path=[CONF_MODEL],
         )
     utils = fv.full_config.get().get("esp32_camera_utils")
