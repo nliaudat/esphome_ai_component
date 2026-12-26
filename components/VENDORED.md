@@ -6,39 +6,39 @@ configuration builds from this repository alone and does not change when a pull 
 updated.
 
 Each folder is the `esphome/components/<name>` folder of the pull request head listed below,
-copied on 2026-12-10 and updated on 2026-12-19. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
+copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
 
 | Component | Pull request | Commit |
 |---|---|---|
-| `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | `b1d442550263` |
-| `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `1544b0930bfc` |
-| `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `91fd7db02ba5` |
-| `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `eebcf9bbfc86` |
-| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `07b7fb305b2a` |
-| `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `a7e55f648311` |
-| `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `008a7c6e209f` |
-| `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `350df64a0d52` |
-| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `dc627633a760` |
-| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `5502508ba2b0` |
-| `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `f7d4049cac49` |
-| `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | `d9c54cdb63b5` |
-| `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | `4305ab279465` |
-| `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | `d49d7cd89026` |
-| `tflite_audio_window` | [#24316](https://github.com/esphome/esphome/pull/24316) | `06f584c2534f` |
-| `tflite_audio_engine` | [#24317](https://github.com/esphome/esphome/pull/24317) | `e135691691ee` |
-| `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | `7cd190816d63` |
-| `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `f71e0f6cf1f5` |
-| `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | `16c200be073c` |
-| `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | `f8f0bb26f1bc` |
-| `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | `394ee39a1d54` |
-| `tflite_text` | [#23386](https://github.com/esphome/esphome/pull/23386) | `4d43eaa7ebff` |
-| `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `c2c7f94917b9` |
-| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `fcff5e735aae` |
-| `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `4c690223b391` |
-| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `5e652cf6f70a` |
-| `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `5d36116af830` |
-| `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `4c960da3c058` |
-| `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `b60899f4bcce` |
+| `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | `7367b1087d2c` |
+| `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `c30e2ee7e3a8` |
+| `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `da0dd47b2d2c` |
+| `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `e4636d79fa82` |
+| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `3113df4415c0` |
+| `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `a48f4f6a05ba` |
+| `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `f23731f4cee7` |
+| `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `3997c59838f1` |
+| `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `433496980373` |
+| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `bfdba1cd6689` |
+| `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `b0b045c153cb` |
+| `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | `d0de55d31c88` |
+| `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | `16d16b9f364c` |
+| `tflite_tabular` | [#23113](https://github.com/esphome/esphome/pull/23113) | `d60a5c4576b2` |
+| `tflite_audio_window` | [#24316](https://github.com/esphome/esphome/pull/24316) | `552a2d767cd6` |
+| `tflite_audio_engine` | [#24317](https://github.com/esphome/esphome/pull/24317) | `9bf92becb81b` |
+| `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | `a201a5a588a1` |
+| `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `d8df1f95a0fc` |
+| `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | `54982db9b8e0` |
+| `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | `c557061c45cf` |
+| `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | `94af1f64f5a6` |
+| `tflite_text` | [#23386](https://github.com/esphome/esphome/pull/23386) | `7b1278f97d84` |
+| `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `f86feb53f509` |
+| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `6a2bde8b6ef9` |
+| `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `1f5c7494dbb9` |
+| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `b4a5b78e40b1` |
+| `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `3d40ff8e8674` |
+| `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `4569bb74a601` |
+| `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `106186b13f86` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
 #22766 one.
@@ -50,18 +50,13 @@ copied on 2026-12-10 and updated on 2026-12-19. The copies build on ESPHome **20
   [esphome#23899](https://github.com/esphome/esphome/pull/23899), which is not in 2026.12.
 - `gauge_needle_detector/hough_transform.cpp`: a magnitude of 255 and more skips the square root.
 - `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
-  `__init__.py`, as they are not in 2026.12. `README.md` is added.
+  `__init__.py`, and the output kind is logged without `LOG_STR_LITERAL`. `README.md` is added.
 - `tflite_audio_engine/__init__.py`: `RING_BUFFER_DURATION_SCHEMA` keeps `cv.All` with `cv.Range`, as
-  `cv.time_period_range()` is not in 2026.12. The `use_lut` option is removed, as no schema accepted it; the
-  feature table is always compiled in.
-- `tflite_image`: the lookup tables share their storage, and the float table is only compiled in
-  (`USE_TFLITE_IMAGE_FLOAT32`) when a model has a float32 input.
+  `cv.time_period_range()` is not in 2026.12.
 - `tflite_wake_word/__init__.py`: `CONF_ON_WAKE_WORD_DETECTED` is defined there, as
   `esphome.components.const` does not have it in 2026.12.
-- The runtime copies keep their edits for esp-tflite-micro 1.4.4 with esp-nn 1.6.0 (`tflite_micro_runtime`,
-  `tflite_model_loader`, `tflite_op_processor`, `tflite_memory_handler`, `tflite_output_processor`,
-  `tflite_model_debug`, `tflite_model_io`) and the `micro/` schema include paths. `camera_encoder` uses
-  `espressif/esp32-camera` 2.2.0.
+- Comments only: `tflite_op_processor/__init__.py`, `tflite_micro_runtime/tflite_micro_runtime.h` and
+  `analog_gauge_reader/analog_gauge_reader.cpp`.
 
 ## Local only
 
@@ -81,6 +76,13 @@ The configurations do not use these, so they are still only in their pull reques
 the `micro_wake_word` pull requests ([#23387](https://github.com/esphome/esphome/pull/23387),
 [#23454](https://github.com/esphome/esphome/pull/23454)) and the
 `esp32_camera` window warning ([#22768](https://github.com/esphome/esphome/pull/22768)).
+
+## Updating the copies
+
+`python script/sync_esphome.py --check` lists the pull requests that moved. Without `--check` it merges
+their changes into the copies, keeping the local edits, and records the new commits. `--test` then
+validates and compiles what has uncommitted changes. `--markers` writes a conflicting file with conflict
+markers to resolve by hand. A pull request that adds or splits a component needs its row added by hand.
 
 ## When a pull request is merged
 
