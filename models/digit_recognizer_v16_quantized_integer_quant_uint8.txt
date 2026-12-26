@@ -3,9 +3,9 @@
 TFLITE MODEL COMPREHENSIVE INSPECTION REPORT
 ================================================================================
 Model: C:\Users\nl\Dropbox\home_automation\esphome_ai_component\models\digit_recognizer_v16_quantized_integer_quant_uint8.tflite
-Timestamp: 2026-07-13 17:21:16
+Timestamp: 2026-12-26 10:07:36
 TensorFlow Version: 2.20.0
-File Size: 128.07 KB
+File Size: 127.95 KB
 
 ================================================================================
 MODEL SUMMARY: TFLite Model
@@ -54,26 +54,26 @@ MEMORY USAGE ANALYSIS
 ================================================================================
 Tensor Name                    Shape                Dtype      Elements     Memory (KB)
 --------------------------------------------------------------------------------
-model_12/tf.nn.relu6_13/Relu   [ 1 32 20 64]        <class 'numpy.int8'> 40,960       40.00
+model_2/tf.nn.relu6_1/Relu6;   [ 1 32 20 64]        <class 'numpy.int8'> 40,960       40.00
                                [ 1 32 20 27]        <class 'numpy.int8'> 17,280       16.88
-model_12/tf.nn.relu6_15/Relu   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
-model_12/tf.nn.relu6_16/Relu   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
-model_12/tf.nn.relu6_17/Relu   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
+model_2/tf.nn.relu6_3/Relu6;   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
+model_2/tf.nn.relu6_4/Relu6;   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
+model_2/tf.nn.relu6_5/Relu6;   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
 tfl.pseudo_qconst5             [ 56   1   1 240]    <class 'numpy.int8'> 13,440       13.12
-model_12/tf.nn.relu6_12/Relu   [ 1 32 20 16]        <class 'numpy.int8'> 10,240       10.00
-model_12/tf.nn.relu6_14/Relu   [ 1 16 10 64]        <class 'numpy.int8'> 10,240       10.00
+model_2/tf.nn.relu6/Relu6;mo   [ 1 32 20 16]        <class 'numpy.int8'> 10,240       10.00
+model_2/tf.nn.relu6_2/Relu6;   [ 1 16 10 64]        <class 'numpy.int8'> 10,240       10.00
 tfl.pseudo_qconst9             [240   1   1  40]    <class 'numpy.int8'> 9,600        9.38
 tfl.pseudo_qconst11            [ 40   1   1 240]    <class 'numpy.int8'> 9,600        9.38
 tfl.pseudo_qconst15            [240   1   1  40]    <class 'numpy.int8'> 9,600        9.38
-model_12/tf.nn.relu6_19/Relu   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
-model_12/tf.nn.relu6_20/Relu   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
-model_12/tf.nn.relu6_21/Relu   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
-model_12/tf.nn.relu6_22/Relu   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
+model_2/tf.nn.relu6_7/Relu6;   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
+model_2/tf.nn.relu6_8/Relu6;   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
+model_2/tf.nn.relu6_9/Relu6;   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
+model_2/tf.nn.relu6_10/Relu6   [  1   8   5 240]    <class 'numpy.int8'> 9,600        9.38
 tfl.pseudo_qconst3             [96  1  1 56]        <class 'numpy.int8'> 5,376        5.25
 tfl.pseudo_qconst17            [40  1  1 96]        <class 'numpy.int8'> 3,840        3.75
-model_12/tf.math.add_25/Add;   [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
-model_12/tf.math.add_28/Add;   [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
-model_12/tf.math.add_29/Add    [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
+model_2/tf.math.add_3/Add;mo   [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
+model_2/tf.math.add_6/Add;mo   [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
+model_2/tf.math.add_7/Add      [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
 --------------------------------------------------------------------------------
 Total Memory Usage: 263.76 KB
 Number of Tensors: 70
@@ -90,14 +90,14 @@ Estimated arena size: 111.00 KB (113664 bytes)
 Recommended tensor_arena_size: 111KB
 
 Top tensors by memory:
-  [ 42]    40.00 KB  [ 1 32 20 64]             <class 'numpy.int8'> model_12/tf.nn.relu6_13/Relu6;model_12/tf.math.add
+  [ 42]    40.00 KB  [ 1 32 20 64]             <class 'numpy.int8'> model_2/tf.nn.relu6_1/Relu6;model_2/tf.math.add_1/
   [ 66]    16.88 KB  [ 1 32 20 27]             <class 'numpy.int8'>
-  [ 45]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_12/tf.nn.relu6_15/Relu6;model_12/tf.math.add
-  [ 46]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_12/tf.nn.relu6_16/Relu6;model_12/tf.math.add
-  [ 49]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_12/tf.nn.relu6_17/Relu6;model_12/tf.math.add
+  [ 45]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_2/tf.nn.relu6_3/Relu6;model_2/tf.math.add_4/
+  [ 46]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_2/tf.nn.relu6_4/Relu6;model_2/tf.math.add_5/
+  [ 49]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_2/tf.nn.relu6_5/Relu6;model_2/tf.math.add_8/
   [  9]    13.12 KB  [ 56   1   1 240]         <class 'numpy.int8'> tfl.pseudo_qconst5
-  [ 41]    10.00 KB  [ 1 32 20 16]             <class 'numpy.int8'> model_12/tf.nn.relu6_12/Relu6;model_12/tf.math.add
-  [ 43]    10.00 KB  [ 1 16 10 64]             <class 'numpy.int8'> model_12/tf.nn.relu6_14/Relu6;model_12/tf.math.add
+  [ 41]    10.00 KB  [ 1 32 20 16]             <class 'numpy.int8'> model_2/tf.nn.relu6/Relu6;model_2/tf.math.add/Add;
+  [ 43]    10.00 KB  [ 1 16 10 64]             <class 'numpy.int8'> model_2/tf.nn.relu6_2/Relu6;model_2/tf.math.add_2/
   [ 13]     9.38 KB  [240   1   1  40]         <class 'numpy.int8'> tfl.pseudo_qconst9
   [ 15]     9.38 KB  [ 40   1   1 240]         <class 'numpy.int8'> tfl.pseudo_qconst11
 

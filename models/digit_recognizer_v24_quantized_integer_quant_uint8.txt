@@ -3,7 +3,7 @@
 TFLITE MODEL COMPREHENSIVE INSPECTION REPORT
 ================================================================================
 Model: C:\Users\nl\Dropbox\home_automation\esphome_ai_component\models\digit_recognizer_v24_quantized_integer_quant_uint8.tflite
-Timestamp: 2026-12-23 19:06:57
+Timestamp: 2026-12-26 10:07:45
 TensorFlow Version: 2.20.0
 File Size: 68.91 KB
 
@@ -17,10 +17,10 @@ STRIDED_SLICE_1           [ 1 32 20  1]        0               14.38
 MUL_2                     [ 1 32 20  1]        0               18.12
 STRIDED_SLICE_3           [ 1 32 20  1]        0               7.50
 MUL_4                     [ 1 32 20  1]        0               3.18
-ADD_5                     [ 1 32 20  1]        0               0.12
-STRIDED_SLICE_6           [ 1 32 20  1]        0               3.44
-MUL_7                     [ 1 32 20  1]        0               1.42
-ADD_8                     [ 1 32 20  1]        0               0.02
+STRIDED_SLICE_5           [ 1 32 20  1]        0               3.75
+MUL_6                     [ 1 32 20  1]        0               5.63
+ADD_7                     [ 1 32 20  1]        0               0.03
+ADD_8                     [ 1 32 20  1]        0               0.01
 TRANSPOSE_9               [ 1  1 32 20]        0               0.01
 RESHAPE_10                [ 1 32 20  1]        0               0.64
 MEAN_11                   [1 1 1 1]            0               0.64
@@ -59,7 +59,7 @@ SOFTMAX_43                [ 1 10]              0               0.00
 QUANTIZE_44               [ 1 10]              0               0.00
 --------------------------------------------------------------------------------
 Total params: 0
-Total memory: 109.37 KB
+Total memory: 113.80 KB
 Total operations: 45
 
 ================================================================================
@@ -216,34 +216,34 @@ MUL (index: 4):
     Input 30: shape=[], dtype=<class 'numpy.int8'>
     Output 36: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
 
-ADD (index: 5):
-  Input tensors: [36 34]
+STRIDED_SLICE (index: 5):
+  Input tensors: [32  5  4  3]
   Output tensors: [37]
-    Input 36: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
-    Input 34: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
+    Input 32: shape=[ 1 32 20  3], dtype=<class 'numpy.int8'>
+    Input 5: shape=[4], dtype=<class 'numpy.int32'>
+    Input 4: shape=[4], dtype=<class 'numpy.int32'>
+    Input 3: shape=[4], dtype=<class 'numpy.int32'>
     Output 37: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
 
-STRIDED_SLICE (index: 6):
-  Input tensors: [32  2  5  3]
+MUL (index: 6):
+  Input tensors: [37 29]
   Output tensors: [38]
-    Input 32: shape=[ 1 32 20  3], dtype=<class 'numpy.int8'>
-    Input 2: shape=[4], dtype=<class 'numpy.int32'>
-    Input 5: shape=[4], dtype=<class 'numpy.int32'>
-    Input 3: shape=[4], dtype=<class 'numpy.int32'>
+    Input 37: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
+    Input 29: shape=[], dtype=<class 'numpy.int8'>
     Output 38: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
 
-MUL (index: 7):
-  Input tensors: [38 29]
+ADD (index: 7):
+  Input tensors: [38 36]
   Output tensors: [39]
     Input 38: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
-    Input 29: shape=[], dtype=<class 'numpy.int8'>
+    Input 36: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
     Output 39: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
 
 ADD (index: 8):
-  Input tensors: [37 39]
+  Input tensors: [39 34]
   Output tensors: [40]
-    Input 37: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
     Input 39: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
+    Input 34: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
     Output 40: shape=[ 1 32 20  1], dtype=<class 'numpy.int8'>
 
 TRANSPOSE (index: 9):

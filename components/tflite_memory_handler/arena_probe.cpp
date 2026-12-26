@@ -7,7 +7,7 @@
 #include <memory>
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/schema/schema_generated.h"
-#include "tensorflow/lite/micro/flatbuffer_utils.h"  // GetBuiltinCode()
+#include "tensorflow/lite/micro/flatbuffer_utils.h"
 
 namespace esphome::tflite_memory_handler {
 

@@ -1,0 +1,371 @@
+
+================================================================================
+TFLITE MODEL COMPREHENSIVE INSPECTION REPORT
+================================================================================
+Model: C:\Users\nl\Dropbox\home_automation\esphome_ai_component\models\digit_recognizer_v43_quantized_integer_quant_uint8.tflite
+Timestamp: 2026-12-26 10:08:01
+TensorFlow Version: 2.20.0
+File Size: 137.45 KB
+
+================================================================================
+MODEL SUMMARY: TFLite Model
+================================================================================
+Layer (type)              Output Shape         Param #         Size (KB)
+--------------------------------------------------------------------------------
+QUANTIZE_0                [ 1 32 20  3]        0               1.88
+CONV_2D_1                 [ 1 32 20 16]        0               0.00
+CONV_2D_2                 [ 1 32 20 48]        0               0.00
+DEPTHWISE_CONV_2D_3       [ 1 16 10 48]        0               0.00
+CONV_2D_4                 [ 1 16 10 24]        0               0.00
+CONV_2D_5                 [ 1 16 10 72]        0               0.00
+DEPTHWISE_CONV_2D_6       [ 1 16 10 72]        0               0.00
+CONV_2D_7                 [ 1 16 10 24]        0               0.00
+ADD_8                     [ 1 16 10 24]        0               0.00
+CONV_2D_9                 [ 1 16 10 96]        0               0.00
+DEPTHWISE_CONV_2D_10      [ 1  8  5 96]        0               0.00
+CONV_2D_11                [ 1  8  5 40]        0               0.00
+CONV_2D_12                [  1   8   5 160]    0               0.00
+DEPTHWISE_CONV_2D_13      [  1   8   5 160]    0               0.00
+CONV_2D_14                [ 1  8  5 40]        0               0.00
+ADD_15                    [ 1  8  5 40]        0               0.00
+CONV_2D_16                [  1   8   5 160]    0               0.00
+DEPTHWISE_CONV_2D_17      [  1   8   5 160]    0               0.00
+CONV_2D_18                [ 1  8  5 48]        0               0.00
+CONV_2D_19                [  1   8   5 192]    0               0.00
+DEPTHWISE_CONV_2D_20      [  1   8   5 192]    0               0.00
+CONV_2D_21                [ 1  8  5 48]        0               16.88
+ADD_22                    [ 1  8  5 48]        0               0.00
+CONV_2D_23                [ 1  8  5 96]        0               16.88
+DEPTHWISE_CONV_2D_24      [ 1  1  1 96]        0               16.88
+TRANSPOSE_25              [ 1 96  1  1]        0               0.09
+RESHAPE_26                [ 1 96]              0               0.01
+FULLY_CONNECTED_27        [ 1 10]              0               16.88
+SOFTMAX_28                [ 1 10]              0               0.00
+QUANTIZE_29               [ 1 10]              0               0.00
+--------------------------------------------------------------------------------
+Total params: 0
+Total memory: 69.49 KB
+Total operations: 30
+
+================================================================================
+INPUT/OUTPUT SUMMARY
+================================================================================
+Input 0:  [ 1 32 20  3]   <class 'numpy.uint8'>
+Output 0: [ 1 10]         <class 'numpy.uint8'>
+
+================================================================================
+MEMORY USAGE ANALYSIS
+================================================================================
+Tensor Name                    Shape                Dtype      Elements     Memory (KB)
+--------------------------------------------------------------------------------
+model_2/tf.nn.relu6_1/Relu6;   [ 1 32 20 48]        <class 'numpy.int8'> 30,720       30.00
+                               [ 1 32 20 27]        <class 'numpy.int8'> 17,280       16.88
+model_2/tf.nn.relu6_5/Relu6;   [ 1 16 10 96]        <class 'numpy.int8'> 15,360       15.00
+model_2/tf.nn.relu6_3/Relu6;   [ 1 16 10 72]        <class 'numpy.int8'> 11,520       11.25
+model_2/tf.nn.relu6_4/Relu6;   [ 1 16 10 72]        <class 'numpy.int8'> 11,520       11.25
+model_2/tf.nn.relu6/Relu6;mo   [ 1 32 20 16]        <class 'numpy.int8'> 10,240       10.00
+tfl.pseudo_qconst7             [ 48   1   1 192]    <class 'numpy.int8'> 9,216        9.00
+tfl.pseudo_qconst11            [192   1   1  48]    <class 'numpy.int8'> 9,216        9.00
+tfl.pseudo_qconst13            [ 48   1   1 160]    <class 'numpy.int8'> 7,680        7.50
+model_2/tf.nn.relu6_2/Relu6;   [ 1 16 10 48]        <class 'numpy.int8'> 7,680        7.50
+model_2/tf.nn.relu6_11/Relu6   [  1   8   5 192]    <class 'numpy.int8'> 7,680        7.50
+model_2/tf.nn.relu6_12/Relu6   [  1   8   5 192]    <class 'numpy.int8'> 7,680        7.50
+tfl.pseudo_qconst17            [160   1   1  40]    <class 'numpy.int8'> 6,400        6.25
+tfl.pseudo_qconst19            [ 40   1   1 160]    <class 'numpy.int8'> 6,400        6.25
+tfl.pseudo_qconst23            [160   1   1  40]    <class 'numpy.int8'> 6,400        6.25
+model_2/tf.nn.relu6_7/Relu6;   [  1   8   5 160]    <class 'numpy.int8'> 6,400        6.25
+model_2/tf.nn.relu6_8/Relu6;   [  1   8   5 160]    <class 'numpy.int8'> 6,400        6.25
+model_2/tf.nn.relu6_9/Relu6;   [  1   8   5 160]    <class 'numpy.int8'> 6,400        6.25
+model_2/tf.nn.relu6_10/Relu6   [  1   8   5 160]    <class 'numpy.int8'> 6,400        6.25
+tfl.pseudo_qconst5             [96  1  1 48]        <class 'numpy.int8'> 4,608        4.50
+--------------------------------------------------------------------------------
+Total Memory Usage: 253.94 KB
+Number of Tensors: 78
+
+================================================================================
+PEAK MEMORY ANALYSIS (TFLite Micro Arena Estimate)
+================================================================================
+
+Total tensor memory (sum of all tensors): 253.94 KB
+Peak concurrent tensor memory (lifetime analysis): 40.00 KB at op 2 (CONV_2D)
+Planner overhead: 2.2x safety factor + 1024B head
+Estimated arena size: 89.00 KB (91136 bytes)
+
+Recommended tensor_arena_size: 89KB
+
+Top tensors by memory:
+  [ 49]    30.00 KB  [ 1 32 20 48]             <class 'numpy.int8'> model_2/tf.nn.relu6_1/Relu6;model_2/tf.math.add_1/
+  [ 77]    16.88 KB  [ 1 32 20 27]             <class 'numpy.int8'>
+  [ 56]    15.00 KB  [ 1 16 10 96]             <class 'numpy.int8'> model_2/tf.nn.relu6_5/Relu6;model_2/tf.math.add_8/
+  [ 52]    11.25 KB  [ 1 16 10 72]             <class 'numpy.int8'> model_2/tf.nn.relu6_3/Relu6;model_2/tf.math.add_4/
+  [ 53]    11.25 KB  [ 1 16 10 72]             <class 'numpy.int8'> model_2/tf.nn.relu6_4/Relu6;model_2/tf.math.add_5/
+  [ 48]    10.00 KB  [ 1 32 20 16]             <class 'numpy.int8'> model_2/tf.nn.relu6/Relu6;model_2/tf.math.add/Add;
+  [ 10]     9.00 KB  [ 48   1   1 192]         <class 'numpy.int8'> tfl.pseudo_qconst7
+  [ 14]     9.00 KB  [192   1   1  48]         <class 'numpy.int8'> tfl.pseudo_qconst11
+  [ 16]     7.50 KB  [ 48   1   1 160]         <class 'numpy.int8'> tfl.pseudo_qconst13
+  [ 50]     7.50 KB  [ 1 16 10 48]             <class 'numpy.int8'> model_2/tf.nn.relu6_2/Relu6;model_2/tf.math.add_2/
+
+================================================================================
+TFLITE MICRO COMPATIBILITY CHECK
+================================================================================
+
+[OK] No DELEGATE operations found - compatible with TFLite Micro
+
+[INFO] Model has 30 operations
+   Recommended MAX_OPERATORS: 35 (total ops + 5 margin)
+   Set via build flag: -DMAX_OPERATORS=35
+
+Unique operator types: 8
+  ADD: 3
+  CONV_2D: 14
+  DEPTHWISE_CONV_2D: 7
+  FULLY_CONNECTED: 1
+  QUANTIZE: 2
+  RESHAPE: 1
+  SOFTMAX: 1
+  TRANSPOSE: 1
+
+================================================================================
+DETAILED OPERATIONS BREAKDOWN
+================================================================================
+
+OPERATION COUNTS:
+  ADD: 3
+  CONV_2D: 14
+  DEPTHWISE_CONV_2D: 7
+  FULLY_CONNECTED: 1
+  QUANTIZE: 2
+  RESHAPE: 1
+  SOFTMAX: 1
+  TRANSPOSE: 1
+
+DETAILED OPERATION INFO:
+
+QUANTIZE (index: 0):
+  Input tensors: [0]
+  Output tensors: [47]
+    Input 0: shape=[ 1 32 20  3], dtype=<class 'numpy.uint8'>
+    Output 47: shape=[ 1 32 20  3], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 1):
+  Input tensors: [47 46 45]
+  Output tensors: [48]
+    Input 47: shape=[ 1 32 20  3], dtype=<class 'numpy.int8'>
+    Input 46: shape=[16  3  3  3], dtype=<class 'numpy.int8'>
+    Input 45: shape=[16], dtype=<class 'numpy.int32'>
+    Output 48: shape=[ 1 32 20 16], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 2):
+  Input tensors: [48 44 43]
+  Output tensors: [49]
+    Input 48: shape=[ 1 32 20 16], dtype=<class 'numpy.int8'>
+    Input 44: shape=[48  1  1 16], dtype=<class 'numpy.int8'>
+    Input 43: shape=[48], dtype=<class 'numpy.int32'>
+    Output 49: shape=[ 1 32 20 48], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 3):
+  Input tensors: [49 42 41]
+  Output tensors: [50]
+    Input 49: shape=[ 1 32 20 48], dtype=<class 'numpy.int8'>
+    Input 42: shape=[ 1  3  3 48], dtype=<class 'numpy.int8'>
+    Input 41: shape=[48], dtype=<class 'numpy.int32'>
+    Output 50: shape=[ 1 16 10 48], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 4):
+  Input tensors: [50 40 39]
+  Output tensors: [51]
+    Input 50: shape=[ 1 16 10 48], dtype=<class 'numpy.int8'>
+    Input 40: shape=[24  1  1 48], dtype=<class 'numpy.int8'>
+    Input 39: shape=[24], dtype=<class 'numpy.int32'>
+    Output 51: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 5):
+  Input tensors: [51 38 37]
+  Output tensors: [52]
+    Input 51: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+    Input 38: shape=[72  1  1 24], dtype=<class 'numpy.int8'>
+    Input 37: shape=[72], dtype=<class 'numpy.int32'>
+    Output 52: shape=[ 1 16 10 72], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 6):
+  Input tensors: [52 36 35]
+  Output tensors: [53]
+    Input 52: shape=[ 1 16 10 72], dtype=<class 'numpy.int8'>
+    Input 36: shape=[ 1  3  3 72], dtype=<class 'numpy.int8'>
+    Input 35: shape=[72], dtype=<class 'numpy.int32'>
+    Output 53: shape=[ 1 16 10 72], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 7):
+  Input tensors: [53 34 33]
+  Output tensors: [54]
+    Input 53: shape=[ 1 16 10 72], dtype=<class 'numpy.int8'>
+    Input 34: shape=[24  1  1 72], dtype=<class 'numpy.int8'>
+    Input 33: shape=[24], dtype=<class 'numpy.int32'>
+    Output 54: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+
+ADD (index: 8):
+  Input tensors: [51 54]
+  Output tensors: [55]
+    Input 51: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+    Input 54: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+    Output 55: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 9):
+  Input tensors: [55 32 31]
+  Output tensors: [56]
+    Input 55: shape=[ 1 16 10 24], dtype=<class 'numpy.int8'>
+    Input 32: shape=[96  1  1 24], dtype=<class 'numpy.int8'>
+    Input 31: shape=[96], dtype=<class 'numpy.int32'>
+    Output 56: shape=[ 1 16 10 96], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 10):
+  Input tensors: [56 30 29]
+  Output tensors: [57]
+    Input 56: shape=[ 1 16 10 96], dtype=<class 'numpy.int8'>
+    Input 30: shape=[ 1  3  3 96], dtype=<class 'numpy.int8'>
+    Input 29: shape=[96], dtype=<class 'numpy.int32'>
+    Output 57: shape=[ 1  8  5 96], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 11):
+  Input tensors: [57 28 27]
+  Output tensors: [58]
+    Input 57: shape=[ 1  8  5 96], dtype=<class 'numpy.int8'>
+    Input 28: shape=[40  1  1 96], dtype=<class 'numpy.int8'>
+    Input 27: shape=[40], dtype=<class 'numpy.int32'>
+    Output 58: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 12):
+  Input tensors: [58 26 25]
+  Output tensors: [59]
+    Input 58: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+    Input 26: shape=[160   1   1  40], dtype=<class 'numpy.int8'>
+    Input 25: shape=[160], dtype=<class 'numpy.int32'>
+    Output 59: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 13):
+  Input tensors: [59 24 23]
+  Output tensors: [60]
+    Input 59: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+    Input 24: shape=[  1   3   3 160], dtype=<class 'numpy.int8'>
+    Input 23: shape=[160], dtype=<class 'numpy.int32'>
+    Output 60: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 14):
+  Input tensors: [60 22 21]
+  Output tensors: [61]
+    Input 60: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+    Input 22: shape=[ 40   1   1 160], dtype=<class 'numpy.int8'>
+    Input 21: shape=[40], dtype=<class 'numpy.int32'>
+    Output 61: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+
+ADD (index: 15):
+  Input tensors: [58 61]
+  Output tensors: [62]
+    Input 58: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+    Input 61: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+    Output 62: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 16):
+  Input tensors: [62 20 19]
+  Output tensors: [63]
+    Input 62: shape=[ 1  8  5 40], dtype=<class 'numpy.int8'>
+    Input 20: shape=[160   1   1  40], dtype=<class 'numpy.int8'>
+    Input 19: shape=[160], dtype=<class 'numpy.int32'>
+    Output 63: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 17):
+  Input tensors: [63 18 17]
+  Output tensors: [64]
+    Input 63: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+    Input 18: shape=[  1   3   3 160], dtype=<class 'numpy.int8'>
+    Input 17: shape=[160], dtype=<class 'numpy.int32'>
+    Output 64: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 18):
+  Input tensors: [64 16 15]
+  Output tensors: [65]
+    Input 64: shape=[  1   8   5 160], dtype=<class 'numpy.int8'>
+    Input 16: shape=[ 48   1   1 160], dtype=<class 'numpy.int8'>
+    Input 15: shape=[48], dtype=<class 'numpy.int32'>
+    Output 65: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 19):
+  Input tensors: [65 14 13]
+  Output tensors: [66]
+    Input 65: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+    Input 14: shape=[192   1   1  48], dtype=<class 'numpy.int8'>
+    Input 13: shape=[192], dtype=<class 'numpy.int32'>
+    Output 66: shape=[  1   8   5 192], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 20):
+  Input tensors: [66 12 11]
+  Output tensors: [67]
+    Input 66: shape=[  1   8   5 192], dtype=<class 'numpy.int8'>
+    Input 12: shape=[  1   3   3 192], dtype=<class 'numpy.int8'>
+    Input 11: shape=[192], dtype=<class 'numpy.int32'>
+    Output 67: shape=[  1   8   5 192], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 21):
+  Input tensors: [67 10  9]
+  Output tensors: [68]
+    Input 67: shape=[  1   8   5 192], dtype=<class 'numpy.int8'>
+    Input 10: shape=[ 48   1   1 192], dtype=<class 'numpy.int8'>
+    Input 9: shape=[48], dtype=<class 'numpy.int32'>
+    Output 68: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+
+ADD (index: 22):
+  Input tensors: [65 68]
+  Output tensors: [69]
+    Input 65: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+    Input 68: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+    Output 69: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+
+CONV_2D (index: 23):
+  Input tensors: [69  8  7]
+  Output tensors: [70]
+    Input 69: shape=[ 1  8  5 48], dtype=<class 'numpy.int8'>
+    Input 8: shape=[96  1  1 48], dtype=<class 'numpy.int8'>
+    Input 7: shape=[96], dtype=<class 'numpy.int32'>
+    Output 70: shape=[ 1  8  5 96], dtype=<class 'numpy.int8'>
+
+DEPTHWISE_CONV_2D (index: 24):
+  Input tensors: [70  6  5]
+  Output tensors: [71]
+    Input 70: shape=[ 1  8  5 96], dtype=<class 'numpy.int8'>
+    Input 6: shape=[ 1  8  5 96], dtype=<class 'numpy.int8'>
+    Input 5: shape=[96], dtype=<class 'numpy.int32'>
+    Output 71: shape=[ 1  1  1 96], dtype=<class 'numpy.int8'>
+
+TRANSPOSE (index: 25):
+  Input tensors: [71  1]
+  Output tensors: [72]
+    Input 71: shape=[ 1  1  1 96], dtype=<class 'numpy.int8'>
+    Input 1: shape=[4], dtype=<class 'numpy.int32'>
+    Output 72: shape=[ 1 96  1  1], dtype=<class 'numpy.int8'>
+
+RESHAPE (index: 26):
+  Input tensors: [72  2]
+  Output tensors: [73]
+    Input 72: shape=[ 1 96  1  1], dtype=<class 'numpy.int8'>
+    Input 2: shape=[2], dtype=<class 'numpy.int32'>
+    Output 73: shape=[ 1 96], dtype=<class 'numpy.int8'>
+
+FULLY_CONNECTED (index: 27):
+  Input tensors: [73  4  3]
+  Output tensors: [74]
+    Input 73: shape=[ 1 96], dtype=<class 'numpy.int8'>
+    Input 4: shape=[10 96], dtype=<class 'numpy.int8'>
+    Input 3: shape=[10], dtype=<class 'numpy.int32'>
+    Output 74: shape=[ 1 10], dtype=<class 'numpy.int8'>
+
+SOFTMAX (index: 28):
+  Input tensors: [74]
+  Output tensors: [75]
+    Input 74: shape=[ 1 10], dtype=<class 'numpy.int8'>
+    Output 75: shape=[ 1 10], dtype=<class 'numpy.int8'>
+
+QUANTIZE (index: 29):
+  Input tensors: [75]
+  Output tensors: [76]
+    Input 75: shape=[ 1 10], dtype=<class 'numpy.int8'>
+    Output 76: shape=[ 1 10], dtype=<class 'numpy.uint8'>

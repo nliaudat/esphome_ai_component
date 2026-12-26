@@ -17,6 +17,7 @@ from esphome.const import (
     CONF_VERSION,
 )
 from esphome.core import CORE
+import esphome.final_validate as fv
 from esphome.helpers import fnv1a_32bit_hash
 from esphome.types import ConfigType
 
@@ -31,6 +32,7 @@ from ..tflite_audio_engine import (
     FEATURES_STEP_RANGE,
     RING_BUFFER_DURATION_SCHEMA,
     AudioEngine,
+    init_models,
     setup_engine,
     validate_task_core,
 )
@@ -109,7 +111,9 @@ TFLiteAudio = tflite_audio_ns.class_("TFLiteAudio", TFLiteMicroHelper)
 
 def manifest_values(manifest: dict) -> ConfigType:
     """The options a model manifest supplies; none for a manifest of another kind."""
-    if "micro" not in manifest and manifest.get("type") != "micro":
+    # A manifest that names a wake word is one of ours, so a missing micro section is a mistake to report.
+    is_wake_word = manifest.get("type") == "micro" or CONF_WAKE_WORD in manifest
+    if "micro" not in manifest and not is_wake_word:
         return {}
     try:
         with cv.prepend_path("micro"):
@@ -247,6 +251,24 @@ def _validate_model(config: ConfigType) -> ConfigType:
     return config
 
 
+def _validate_shared_stack(config: ConfigType) -> ConfigType:
+    """Entries that share an engine share its task stack, so they cannot disagree on where it lives."""
+    if CONF_TASK_STACK_IN_PSRAM not in config:
+        return config
+    key = engine_key(config)
+    placements = {
+        entry[CONF_TASK_STACK_IN_PSRAM]
+        for entry in fv.full_config.get()[DOMAIN]
+        if engine_key(entry) == key and CONF_TASK_STACK_IN_PSRAM in entry
+    }
+    if len(placements) > 1:
+        raise cv.Invalid(
+            f"{CONF_TASK_STACK_IN_PSRAM} must be the same for the models that share a microphone, "
+            "since they share one task"
+        )
+    return config
+
+
 FINAL_VALIDATE_SCHEMA = cv.All(
     cv.Schema(
         {
@@ -259,6 +281,7 @@ FINAL_VALIDATE_SCHEMA = cv.All(
         extra=cv.ALLOW_EXTRA,
     ),
     lambda config: validate_task_core(config, DOMAIN),
+    _validate_shared_stack,
     _validate_model,
 )
 
@@ -288,7 +311,7 @@ async def _engine_for(config: ConfigType) -> cg.MockObj:
     # Stored and sized before the first await, so no other entry can slip in between.
     engine = engines[key] = cg.new_Pvariable(config[CONF_ENGINE_ID])
     entries = [e for e in CORE.config[DOMAIN] if engine_key(e) == key]
-    cg.add(engine.init_models(len(entries)))
+    init_models(engine, config[CONF_ENGINE_ID], len(entries))
     cg.add(engine.set_features_step_size(config[CONF_FEATURES_STEP_SIZE]))
     stack_in_psram = any(e.get(CONF_TASK_STACK_IN_PSRAM) for e in entries)
     await setup_engine(engine, config, stack_in_psram)

@@ -4,7 +4,7 @@
 #include <cinttypes>
 #include "esphome/core/log.h"
 #include "flatbuffers/verifier.h"
-#include "tensorflow/lite/micro/flatbuffer_utils.h"  // GetBuiltinCode()
+#include "tensorflow/lite/micro/flatbuffer_utils.h"
 
 namespace esphome::tflite_model_loader {
 
