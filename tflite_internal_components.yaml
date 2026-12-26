@@ -1,4 +1,4 @@
-# `external_components` entry shared by the configs that run a TFLite model.
+# `external_components` entry shared by the configs of this repository.
 #
 # Usage (top of the config):
 #   external_components: !include tflite_internal_components.yaml

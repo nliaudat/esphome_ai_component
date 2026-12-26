@@ -426,7 +426,7 @@ function migrate(text, opts) {
         }
     }
     if (/tflite_(external|internal)_components\.yaml/.test(text)) {
-        warnings.push('This configuration includes <code>tflite_external_components.yaml</code> or <code>tflite_internal_components.yaml</code>. Use their new versions: they hold a single source.');
+        warnings.push('This configuration includes <code>tflite_external_components.yaml</code> or <code>tflite_internal_components.yaml</code>. Use their new versions.');
     }
 
     // --- 3. tflite_micro_helper → tflite_micro_runtime

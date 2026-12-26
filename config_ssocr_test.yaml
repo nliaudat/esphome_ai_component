@@ -8,8 +8,7 @@
       # ref: main
     # components: [legacy_meter_reader_tflite]
 
-external_components:
-  - source: {type: local, path: components}
+external_components: !include tflite_internal_components.yaml
 
 ############## General configuration
 
