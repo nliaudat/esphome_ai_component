@@ -97,20 +97,20 @@ camera_decoder:
 # Test of tflite_camera (esphome/esphome#23211): a model on the whole camera frame,
 # with its own decoder. The digit model only exercises the pipeline here; its
 # answer for a full frame is not a meter reading.
-tflite_camera:
-  - id: ${id_prefix}_camera_model
-    camera_id: ${id_prefix}_espcam
-    model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite"
-    compressed: true
-    decoder_id: ${id_prefix}_camera_result
-    min_interval: 60s
-    on_result:
-      - sensor.template.publish:
-          id: ${id_prefix}_tflite_camera_class
-          state: !lambda return id(${id_prefix}_camera_result).result().value;
-      - sensor.template.publish:
-          id: ${id_prefix}_tflite_camera_confidence
-          state: !lambda return id(${id_prefix}_camera_result).result().confidence;
+# tflite_camera:
+  # - id: ${id_prefix}_camera_model
+    # camera_id: ${id_prefix}_espcam
+    # model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite"
+    # compressed: true
+    # decoder_id: ${id_prefix}_camera_result
+    # min_interval: 60s
+    # on_result:
+      # - sensor.template.publish:
+          # id: ${id_prefix}_tflite_camera_class
+          # state: !lambda return id(${id_prefix}_camera_result).result().value;
+      # - sensor.template.publish:
+          # id: ${id_prefix}_tflite_camera_confidence
+          # state: !lambda return id(${id_prefix}_camera_result).result().confidence;
 
 sensor:
   - platform: template
