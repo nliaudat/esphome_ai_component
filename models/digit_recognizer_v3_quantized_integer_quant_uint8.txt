@@ -3,9 +3,9 @@
 TFLITE MODEL COMPREHENSIVE INSPECTION REPORT
 ================================================================================
 Model: C:\Users\nl\Dropbox\home_automation\esphome_ai_component\models\digit_recognizer_v3_quantized_integer_quant_uint8.tflite
-Timestamp: 2026-07-13 17:21:34
+Timestamp: 2026-12-26 10:07:50
 TensorFlow Version: 2.20.0
-File Size: 37.36 KB
+File Size: 37.27 KB
 
 ================================================================================
 MODEL SUMMARY: TFLite Model
@@ -45,19 +45,19 @@ Tensor Name                    Shape                Dtype      Elements     Memo
                                [  1  16  10 144]    <class 'numpy.int8'> 23,040       22.50
 tfl.pseudo_qconst5             [48  3  3 32]        <class 'numpy.int8'> 13,824       13.50
                                [  1   8   5 288]    <class 'numpy.int8'> 11,520       11.25
-model_64/tf.nn.relu6_164/Rel   [ 1 32 20 16]        <class 'numpy.int8'> 10,240       10.00
+model_4/tf.nn.relu6/Relu6;mo   [ 1 32 20 16]        <class 'numpy.int8'> 10,240       10.00
                                [  1   8   5 216]    <class 'numpy.int8'> 8,640        8.44
 tfl.pseudo_qconst7             [32  3  3 24]        <class 'numpy.int8'> 6,912        6.75
-model_64/tf.nn.relu6_165/Rel   [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
+model_4/tf.nn.relu6_1/Relu6;   [ 1 16 10 24]        <class 'numpy.int8'> 3,840        3.75
 tfl.pseudo_qconst9             [24  3  3 16]        <class 'numpy.int8'> 3,456        3.38
-model_64/tf.nn.max_pool2d_12   [ 1 16 10 16]        <class 'numpy.int8'> 2,560        2.50
+model_4/tf.nn.max_pool2d/Max   [ 1 16 10 16]        <class 'numpy.int8'> 2,560        2.50
 tfl.pseudo_qconst3             [48 48]              <class 'numpy.int8'> 2,304        2.25
 serving_default_input:0        [ 1 32 20  3]        <class 'numpy.uint8'> 1,920        1.88
 tfl.quantize                   [ 1 32 20  3]        <class 'numpy.int8'> 1,920        1.88
-model_64/tf.compat.v1.nn.dep   [ 1 32 20  3]        <class 'numpy.int8'> 1,920        1.88
-model_64/tf.nn.relu6_167/Rel   [ 1  8  5 48]        <class 'numpy.int8'> 1,920        1.88
-model_64/tf.nn.relu6_166/Rel   [ 1  8  5 32]        <class 'numpy.int8'> 1,280        1.25
-model_64/tf.nn.max_pool2d_13   [ 1  8  5 24]        <class 'numpy.int8'> 960          0.94
+model_4/tf.compat.v1.nn.dept   [ 1 32 20  3]        <class 'numpy.int8'> 1,920        1.88
+model_4/tf.nn.relu6_3/Relu6;   [ 1  8  5 48]        <class 'numpy.int8'> 1,920        1.88
+model_4/tf.nn.relu6_2/Relu6;   [ 1  8  5 32]        <class 'numpy.int8'> 1,280        1.25
+model_4/tf.nn.max_pool2d_1/M   [ 1  8  5 24]        <class 'numpy.int8'> 960          0.94
 tfl.pseudo_qconst1             [10 48]              <class 'numpy.int8'> 480          0.47
 tfl.pseudo_qconst2             [48]                 <class 'numpy.int32'> 48           0.19
 tfl.pseudo_qconst4             [48]                 <class 'numpy.int32'> 48           0.19
@@ -81,12 +81,12 @@ Top tensors by memory:
   [ 31]    22.50 KB  [  1  16  10 144]         <class 'numpy.int8'>
   [  8]    13.50 KB  [48  3  3 32]             <class 'numpy.int8'> tfl.pseudo_qconst5
   [ 33]    11.25 KB  [  1   8   5 288]         <class 'numpy.int8'>
-  [ 19]    10.00 KB  [ 1 32 20 16]             <class 'numpy.int8'> model_64/tf.nn.relu6_164/Relu6;model_64/tf.math.ad
+  [ 19]    10.00 KB  [ 1 32 20 16]             <class 'numpy.int8'> model_4/tf.nn.relu6/Relu6;model_4/tf.math.add/Add;
   [ 32]     8.44 KB  [  1   8   5 216]         <class 'numpy.int8'>
   [ 10]     6.75 KB  [32  3  3 24]             <class 'numpy.int8'> tfl.pseudo_qconst7
-  [ 21]     3.75 KB  [ 1 16 10 24]             <class 'numpy.int8'> model_64/tf.nn.relu6_165/Relu6;model_64/tf.math.ad
+  [ 21]     3.75 KB  [ 1 16 10 24]             <class 'numpy.int8'> model_4/tf.nn.relu6_1/Relu6;model_4/tf.math.add_1/
   [ 12]     3.38 KB  [24  3  3 16]             <class 'numpy.int8'> tfl.pseudo_qconst9
-  [ 20]     2.50 KB  [ 1 16 10 16]             <class 'numpy.int8'> model_64/tf.nn.max_pool2d_12/MaxPool2d
+  [ 20]     2.50 KB  [ 1 16 10 16]             <class 'numpy.int8'> model_4/tf.nn.max_pool2d/MaxPool2d
   [  6]     2.25 KB  [48 48]                   <class 'numpy.int8'> tfl.pseudo_qconst3
 
 ================================================================================

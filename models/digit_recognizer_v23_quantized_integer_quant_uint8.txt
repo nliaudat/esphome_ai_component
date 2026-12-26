@@ -3,9 +3,9 @@
 TFLITE MODEL COMPREHENSIVE INSPECTION REPORT
 ================================================================================
 Model: C:\Users\nl\Dropbox\home_automation\esphome_ai_component\models\digit_recognizer_v23_quantized_integer_quant_uint8.tflite
-Timestamp: 2026-07-13 17:21:25
+Timestamp: 2026-12-26 10:07:41
 TensorFlow Version: 2.20.0
-File Size: 61.66 KB
+File Size: 61.68 KB
 
 ================================================================================
 MODEL SUMMARY: TFLite Model

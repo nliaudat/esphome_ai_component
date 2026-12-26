@@ -82,7 +82,7 @@ globals:
 
 tflite_micro_runtime:
   id: ${id_prefix}_tflite
-  model: "models/digit_recognizer_v23_10cls_RGB.tflite"
+  model: "models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite"
   compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
 
