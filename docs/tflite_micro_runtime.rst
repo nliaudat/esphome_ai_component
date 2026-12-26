@@ -196,7 +196,11 @@ These keys belong to the ``tflite_image`` kind entry, not to the runtime.
   (→ ``argmax``), ``logits``, ``logits_jomjol``, ``softmax_jomjol`` and
   ``experimental_scale`` (→ ``softmax``) are still accepted.
 - **scale_factor** (*Optional*): 0.1–100.0. Defaults to ``1.0``.
-- **normalize** (*Optional*, boolean): Normalize pixel values.
+- **normalize** (*Optional*, boolean): ``true`` scales pixels to 0-1, ``false``
+  passes them as 0-255. Without it, ``mean`` or ``std``, the values follow the
+  model's input quantization: 0-1 or -1 to 1 when it says so, else 0-255.
+- **mean** / **std** (*Optional*, float, 0-255 pixel scale): The model receives
+  ``(pixel - mean) / std``. Not with ``normalize``.
 - **invert** (*Optional*, boolean): Invert pixel values.
 
 **Audio models**

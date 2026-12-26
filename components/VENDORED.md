@@ -19,7 +19,7 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `f23731f4cee7` |
 | `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `3997c59838f1` |
 | `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | `433496980373` |
-| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `bfdba1cd6689` |
+| `tflite_image` | [#23109](https://github.com/esphome/esphome/pull/23109) | `4244f8ebe9b5` |
 | `tflite_detection` | [#23385](https://github.com/esphome/esphome/pull/23385) | `b0b045c153cb` |
 | `tflite_segmentation` | [#23111](https://github.com/esphome/esphome/pull/23111) | `d0de55d31c88` |
 | `tflite_pose` | [#23112](https://github.com/esphome/esphome/pull/23112) | `16d16b9f364c` |
