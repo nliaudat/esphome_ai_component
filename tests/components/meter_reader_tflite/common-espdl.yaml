@@ -1,0 +1,34 @@
+# ESPHome build test: meter_reader_tflite with an ESP-DL model (common)
+
+# Each test file sets the substitution espdl_model_file: an .espdl file is made for one chip.
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+    components:
+      - meter_reader_tflite
+      - value_validator
+      - esp32_camera_utils
+      - espdl_runtime
+  # Parts espdl_runtime reuses (see components/VENDORED.md).
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21282
+    components: [tflite_model_source]
+  - source: {type: local, path: ../../../components}  # vendored from esphome#21285
+    components: [tflite_output_processor]
+
+value_validator:
+  id: test_validator
+
+espdl_runtime:
+  id: test_digit_model
+  model: ${espdl_model_file}
+  # `debug: true` exercises the ESP-DL profiler
+  debug: true
+
+meter_reader_tflite:
+  id: test_meter
+  model: test_digit_model
+  camera_id: test_camera
+  validator: test_validator
+  update_interval: 60s

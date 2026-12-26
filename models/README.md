@@ -57,6 +57,10 @@ On the two models timed on both chips, the ESP32-S3 is 8 to 9 times faster than 
 - **v24**: normalizes contrast inside the model, using `DIV` and other extra operations (45 in all). v40 scores about the same with under half the MACs.
 - **v23, v3**: older training recipe. v3 is the smallest file.
 
+## ESP-DL
+
+`digit_recognizer_v43_esp32.espdl` (ESP32) and `digit_recognizer_v43_esp32s3.espdl` (ESP32-S3) are the v43 model for [ESP-DL](../components/espdl_runtime) (int8 input, float output). Use the file for your chip. Use it with `espdl_runtime` and `meter_reader_tflite: model:`. Its accuracy and speed have not been measured here; the tables above are for the `.tflite` files.
+
 ## Usage
 
 ```yaml

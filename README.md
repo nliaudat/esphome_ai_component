@@ -39,6 +39,7 @@ The repository allows you to use specific components based on your needs:
 | Component | Description |
 |-----------|-------------|
 | **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. |
+| **[espdl_runtime](./components/espdl_runtime)** | Runs ESP-DL (`.espdl`) models for `meter_reader_tflite` (`model:`). Alpha. |
 | **[ssocr_reader_runner](./components/ssocr_reader_runner)** | Seven-segment OCR reader on the upstream `camera_decoder` + `seven_segment_ocr`, with `value_validator` and `flash_light_controller` support. Reads digital displays without AI. |
 | **[ssocr_reader_legacy](./components/ssocr_reader_legacy)** | The original self-contained SSOCR reader (bundled algorithm and `esp32_camera_utils` decoding). Kept for existing configurations. |
 | **[analog_gauge_reader_runner](./components/analog_gauge_reader_runner)** | Analog dial/gauge reader on the upstream `camera_decoder` + `gauge_needle_detector`, with `value_validator` and `flash_light_controller` support. Reads pointer positions without AI. |

@@ -7,7 +7,11 @@
 #include "esphome/core/component.h"
 #include "esphome/components/esp32_camera/esp32_camera.h"
 #include "esphome/components/esp32_camera_utils/image_processor.h"
+#ifdef USE_METER_READER_ESPDL
+#include "esphome/components/espdl_runtime/espdl_runtime.h"
+#else
 #include "esphome/components/tflite_micro_runtime/tflite_micro_runtime.h"
+#endif
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,6 +20,15 @@
 
 namespace esphome {
 namespace meter_reader_tflite {
+
+// One build uses one runtime; both offer the same calls and types.
+#ifdef USE_METER_READER_ESPDL
+namespace model_rt = esphome::espdl_runtime;
+using ModelRuntime = model_rt::EspdlRuntime;
+#else
+namespace model_rt = esphome::tflite_micro_runtime;
+using ModelRuntime = model_rt::TFLiteMicroHelper;
+#endif
 
 /**
  * @brief Domain-specific TFLite coordinator for image zone inference.
@@ -34,7 +47,7 @@ class TFLiteCoordinator {
   };
 
   /// @brief Set a reference to an externally-owned, already-configured TFLiteMicroHelper.
-  void set_tflite(tflite_micro_runtime::TFLiteMicroHelper *tflite) { this->tflite_ = tflite; }
+  void set_tflite(ModelRuntime *tflite) { this->tflite_ = tflite; }
 
   /// @brief Make sure the referenced model is loaded (setup() already does it for image models).
   [[nodiscard]] bool load_model();
@@ -46,7 +59,7 @@ class TFLiteCoordinator {
 
   // -- Enum mapping for esp32_camera_utils ---------------------------
   /// @brief Map the runtime's input type onto esp32_camera_utils::ImageProcessorInputType.
-  static int to_processor_input_type(tflite_micro_runtime::InputType input_type);
+  static int to_processor_input_type(model_rt::InputType input_type);
   /// @brief ImageProcessorConfig::input_order for a model input.
   /// The runtime no longer describes channel order, so the caller states it.
   static std::string to_input_order_name(int input_channels);
@@ -87,10 +100,10 @@ class TFLiteCoordinator {
   /// @brief Input spec of the loaded model; all defaults when none is loaded.
   /// The runtime reports an empty spec to the main loop while the inference task
   /// runs the model, so the last one read is returned then. Main loop only.
-  tflite_micro_runtime::ModelSpec get_model_spec() const;
-  tflite_micro_runtime::ArenaStats get_arena_stats() const {
+  model_rt::ModelSpec get_model_spec() const;
+  model_rt::ArenaStats get_arena_stats() const {
     const auto *t = this->tflite_;
-    return t ? t->get_arena_stats() : tflite_micro_runtime::ArenaStats{};
+    return t ? t->get_arena_stats() : model_rt::ArenaStats{};
   }
   void report_memory_status() {
     auto *t = this->tflite_;
@@ -109,10 +122,10 @@ class TFLiteCoordinator {
   bool process_model_result(const ProcessResult &result, float *value, float *confidence);
 
   // Pointer to the externally-owned TFLiteMicroHelper (owned by tflite_micro_runtime)
-  tflite_micro_runtime::TFLiteMicroHelper *tflite_{nullptr};
+  ModelRuntime *tflite_{nullptr};
   mutable std::mutex model_mutex_;
   // Read without model_mutex_, which the inference task holds while it runs.
-  mutable tflite_micro_runtime::ModelSpec model_spec_{};
+  mutable model_rt::ModelSpec model_spec_{};
 };
 
 }  // namespace meter_reader_tflite

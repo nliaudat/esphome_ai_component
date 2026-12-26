@@ -6,14 +6,14 @@ namespace meter_reader_tflite {
 
 static const char *const TAG = "tflite_coordinator";
 
-int TFLiteCoordinator::to_processor_input_type(tflite_micro_runtime::InputType input_type) {
+int TFLiteCoordinator::to_processor_input_type(model_rt::InputType input_type) {
   switch (input_type) {
-    case tflite_micro_runtime::InputType::INPUT_TYPE_FLOAT32:
+    case model_rt::InputType::INPUT_TYPE_FLOAT32:
       return static_cast<int>(esp32_camera_utils::ImageProcessorInputType::kInputTypeFloat32);
-    case tflite_micro_runtime::InputType::INPUT_TYPE_UINT8:
-    case tflite_micro_runtime::InputType::INPUT_TYPE_INT8:
+    case model_rt::InputType::INPUT_TYPE_UINT8:
+    case model_rt::InputType::INPUT_TYPE_INT8:
       return static_cast<int>(esp32_camera_utils::ImageProcessorInputType::kInputTypeUInt8);
-    case tflite_micro_runtime::InputType::INPUT_TYPE_UNKNOWN:
+    case model_rt::InputType::INPUT_TYPE_UNKNOWN:
     default:
       return static_cast<int>(esp32_camera_utils::ImageProcessorInputType::kInputTypeUnknown);
   }
@@ -48,7 +48,7 @@ bool TFLiteCoordinator::is_model_loaded() const {
   return this->tflite_ != nullptr && this->tflite_->is_model_loaded();
 }
 
-tflite_micro_runtime::ModelSpec TFLiteCoordinator::get_model_spec() const {
+model_rt::ModelSpec TFLiteCoordinator::get_model_spec() const {
   if (!this->is_model_loaded()) {
     this->model_spec_ = {};
   } else if (const auto spec = this->tflite_->get_model_spec(); spec.input_width > 0) {

@@ -6,6 +6,8 @@ Model configuration is handled by the **`tflite_micro_runtime`** component. You 
 
 > **Note:** `model:` is a required **ID reference**. The old `model: "file.tflite"` string syntax has been removed — see [Migration from `tflite_micro_helper`](#migration-from-tflite_micro_helper) below.
 
+`model:` can also name an [`espdl_runtime`](../espdl_runtime) entry, which runs an ESP-DL (`.espdl`) model.
+
 > **Requires ESPHome 2026.12 or later.**
 
 ## ⚙️ Configuration
