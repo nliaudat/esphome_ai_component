@@ -89,7 +89,15 @@ bool EspdlRuntime::prepare_tensors_() {
   for (int i = 0; i < 256; i++)
     this->input_lut_[i] = static_cast<int16_t>(std::clamp(std::lround(i * steps), low, high));
 
-  this->input_size_ = static_cast<size_t>(shape[1]) * shape[2] * shape[3];
+  // The dimensions come from the model file: do not let their product wrap.
+  const auto height = static_cast<size_t>(shape[1]);
+  const auto width = static_cast<size_t>(shape[2]);
+  const auto channels = static_cast<size_t>(shape[3]);
+  if (height > SIZE_MAX / width || height * width > SIZE_MAX / channels) {
+    ESP_LOGE(TAG, "Model input is too large");
+    return false;
+  }
+  this->input_size_ = height * width * channels;
   this->scores_.assign(classes, 0.0f);
   this->spec_ = {shape[2], shape[1], shape[3], InputType::INPUT_TYPE_UINT8};
   return true;

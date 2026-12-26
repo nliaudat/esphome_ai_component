@@ -22,7 +22,14 @@ from esphome.components.tflite_output_processor import (
     OUTPUT_PROCESSING,
 )
 import esphome.config_validation as cv
-from esphome.const import CONF_DEBUG, CONF_ID, CONF_MODEL, CONF_RAW_DATA_ID, CONF_URL
+from esphome.const import (
+    CONF_DEBUG,
+    CONF_ID,
+    CONF_MODEL,
+    CONF_RAW_DATA_ID,
+    CONF_TYPE,
+    CONF_URL,
+)
 from esphome.core import CORE, HexInt
 from esphome.types import ConfigType
 
@@ -62,28 +69,44 @@ espdl_runtime_ns = cg.esphome_ns.namespace("espdl_runtime")
 EspdlRuntime = espdl_runtime_ns.class_("EspdlRuntime", cg.Component)
 
 
+# The long form of an http(s) source: model: {type: http, url: ...}
+HTTP_MODEL_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_TYPE): cv.one_of("http", lower=True),
+        cv.Required(CONF_URL): cv.url,
+    }
+)
+
+
+def _model_url(url: str) -> ConfigType:
+    if not urlparse(url).path.lower().endswith(MODEL_SUFFIX):
+        raise cv.Invalid(f"A model URL must point at an {MODEL_SUFFIX} file")
+    return {CONF_URL: cv.url(url)}
+
+
 def _model_source(value):
-    """Accept the tflite_model_source forms, plus a direct URL of an .espdl file.
+    """Accept the tflite_model_source forms, with the URL of an .espdl file.
 
     tflite_model_source reads a URL that does not end in .tflite as a JSON
-    manifest, so an .espdl URL is handled here.
+    manifest, so both forms of an .espdl URL are handled here.
     """
     if isinstance(value, str) and value.startswith(("http://", "https://")):
-        if not urlparse(value).path.lower().endswith(MODEL_SUFFIX):
-            raise cv.Invalid(f"A model URL must point at an {MODEL_SUFFIX} file")
-        return {CONF_URL: cv.url(value)}
+        return _model_url(value)
+    if isinstance(value, dict) and str(value.get(CONF_TYPE)).lower() == "http":
+        return _model_url(HTTP_MODEL_SCHEMA(value)[CONF_URL])
     return MODEL_SOURCE_SCHEMA(value)
 
 
 def _read_model(config: ConfigType) -> bytes:
     spec = config[CONF_MODEL]
-    if CONF_URL in spec and "type" not in spec:
+    if CONF_URL in spec and CONF_TYPE not in spec:
         from esphome import external_files
 
         url = spec[CONF_URL]
-        path = external_files.compute_local_file_path(DOMAIN, url) / Path(
-            urlparse(url).path
-        ).name
+        path = (
+            external_files.compute_local_file_path(DOMAIN, url)
+            / Path(urlparse(url).path).name
+        )
         external_files.download_content(url, path)
         data = path.read_bytes()
     else:
@@ -118,7 +141,7 @@ def _check_chip(data: bytes, variant: str) -> None:
 
 
 def _validate_model(config: ConfigType) -> ConfigType:
-    if config[CONF_MODEL].get("type") == "filesystem":
+    if config[CONF_MODEL].get(CONF_TYPE) == "filesystem":
         raise cv.Invalid(
             "A model read from a filesystem is not supported yet", path=[CONF_MODEL]
         )

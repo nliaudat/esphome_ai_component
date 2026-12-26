@@ -85,7 +85,7 @@ tflite_micro_runtime:
   model: "models/digit_recognizer_v46_quantized_integer_quant_uint8.tflite"
   compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
-  
+
 # espdl_runtime:
   # - id: ${id_prefix}_espdl
     # model: "models/digit_recognizer_v43_esp32.espdl"
