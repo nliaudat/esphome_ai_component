@@ -26,7 +26,7 @@ MODELS_DIRS = [
 ]
 # discover_models() checks existence before scanning, so no static exists() filter here
 DEFAULT_REGIONS_FILE = Path("regions.json")
-DEFAULT_MODEL = "digit_recognizer_v23_10cls_RGB"
+DEFAULT_MODEL = "digit_recognizer_v23_quantized_integer_quant_uint8"
 DEFAULT_RESULT_IMAGE = Path("result.jpg")
 MAX_IMAGE_SIZE = (1920, 1080)  # For memory safety
 

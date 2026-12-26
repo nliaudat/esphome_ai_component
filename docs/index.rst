@@ -3,7 +3,7 @@
 ESPHome AI Components
 =====================
 
-This project provides a modular framework for running TensorFlow Lite Micro models and computer vision algorithms on ESP32 devices within the ESPHome ecosystem.
+This project provides a modular framework for running TensorFlow Lite Micro and ESP-DL models and computer vision algorithms on ESP32 devices within the ESPHome ecosystem.
 
 **New in v2.0:** The project has been refactored into modular components for better maintainability and reusability, and the components are committed to ESPHome (upstream PRs :pr:`21282`–:pr:`21288`, :pr:`23037` and :pr:`23267`).
 
@@ -13,6 +13,7 @@ This project provides a modular framework for running TensorFlow Lite Micro mode
 
     meter_reader_tflite
     tflite_micro_runtime
+    espdl_runtime
     tflite_wake_word
     tflite_micro_helper
     value_validator

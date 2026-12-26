@@ -15,6 +15,9 @@ Model configuration lives in :doc:`tflite_micro_runtime`: the model is declared
 once in a ``tflite_micro_runtime`` entry and referenced by ID from
 ``meter_reader_tflite``. The component no longer loads models itself.
 
+To run an ESP-DL (``.espdl``) model instead, declare it in an :doc:`espdl_runtime`
+entry.
+
 Configuration
 -------------
 
@@ -84,8 +87,8 @@ Configuration variables
 -----------------------
 
 - **id** (*Required*): The ID of this component.
-- **model** (*Required*): ID of the ``tflite_micro_runtime`` entry that defines
-  the model.
+- **model** (*Required*): ID of the ``tflite_micro_runtime`` or
+  :doc:`espdl_runtime` entry that defines the model.
 - **camera_id** (*Optional*): The ID of the ``esp32_camera`` component. Required
   on ESP32.
 - **validator** (*Optional*): The ID of a ``value_validator`` component.

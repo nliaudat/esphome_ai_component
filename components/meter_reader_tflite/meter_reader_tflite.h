@@ -87,7 +87,7 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   void set_confidence_threshold(float threshold) { this->confidence_threshold_ = threshold; }
 
   // The model is owned and configured by the tflite_micro_runtime component.
-  void set_tflite(tflite_micro_runtime::TFLiteMicroHelper *tflite) { this->tflite_coord_.set_tflite(tflite); }
+  void set_tflite(ModelRuntime *tflite) { this->tflite_coord_.set_tflite(tflite); }
 
   void set_value_sensor(sensor::Sensor *sensor) { this->value_sensor_ = sensor; }
   void set_confidence_sensor(sensor::Sensor *sensor) { this->confidence_sensor_ = sensor; }

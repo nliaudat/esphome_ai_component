@@ -10,6 +10,7 @@
 /components/flash_light_controller/ @nliaudat
 /components/data_collector/        @nliaudat
 /components/tflite_forecast/       @nliaudat
+/components/espdl_runtime/         @nliaudat
 
 # Alpha components
 /components/ssocr_reader/          @nliaudat

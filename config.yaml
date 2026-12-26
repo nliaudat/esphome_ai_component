@@ -86,6 +86,10 @@ tflite_micro_runtime:
   compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
 
+# espdl_runtime:
+  # - id: ${id_prefix}_espdl
+    # model: "models/digit_recognizer_v43_esp32.espdl"
+
 # JPEG decoder of the new camera components (esphome/esphome#22767), added under
 # `packages:`. Remove it and `decoder_id` below to use the built-in decode.
 camera_decoder:

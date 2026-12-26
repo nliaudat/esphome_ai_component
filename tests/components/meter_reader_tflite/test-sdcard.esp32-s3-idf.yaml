@@ -6,8 +6,8 @@ substitutions:
   # the size, checksum and operators; `file` is relative to this directory.
   model_source:
     type: filesystem
-    path: /sdcard/models/digit_recognizer_v23_10cls_RGB.tflite
-    file: ../../../models/digit_recognizer_v23_10cls_RGB.tflite
+    path: /sdcard/models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite
+    file: ../../../models/digit_recognizer_v40_quantized_integer_quant_uint8.tflite
   model_compressed: "false"
 
 esphome:

@@ -26,7 +26,7 @@ try:
 except ImportError:
     value_validator = None
 
-from esphome.components import esp32_camera, globals, tflite_micro_runtime
+from esphome.components import esp32_camera, globals
 from esphome.cpp_generator import RawExpression
 
 # camera.Decoder only exists once the camera component of esphome/esphome#22767
@@ -48,9 +48,24 @@ try:
 except ImportError:
     data_collector = None
 
+# A meter uses one of the two model runtimes, so neither has to be installed.
+# Without its component, the import fails or yields a module without the class.
+try:
+    from esphome.components import tflite_micro_runtime
+except ImportError:
+    tflite_micro_runtime = None
+
+try:
+    from esphome.components import espdl_runtime
+except ImportError:
+    espdl_runtime = None
+
+TFLiteMicroHelper = getattr(tflite_micro_runtime, "TFLiteMicroHelper", None)
+EspdlRuntime = getattr(espdl_runtime, "EspdlRuntime", None)
+
 CODEOWNERS = ["@nl"]
 if CORE.target_platform == "esp32":
-    DEPENDENCIES = ["esp32", "tflite_micro_runtime"]
+    DEPENDENCIES = ["esp32"]
     # meter_reader_tflite.h includes sensor, text_sensor, button and light
     # headers directly, so each has to be compiled for this component's
     # translation units regardless of which optional features the user configures.
@@ -105,7 +120,8 @@ MeterReaderTFLite = meter_reader_tflite_ns.class_(
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(MeterReaderTFLite),
-        cv.Required(CONF_MODEL): cv.use_id(tflite_micro_runtime.TFLiteMicroHelper),
+        # A tflite_micro_runtime or espdl_runtime id; final validation checks which
+        cv.Required(CONF_MODEL): cv.use_id(cg.Component),
         cv.Optional(CONF_VALIDATOR): cv.use_id(value_validator.ValueValidator)
         if value_validator
         else cv.invalid(
@@ -220,12 +236,27 @@ def _camera_frame_size(camera_id):
     return None
 
 
+def _is_runtime(id_type, runtime):
+    return runtime is not None and id_type.inherits_from(runtime)
+
+
 def _final_validate(config):
     """Check the referenced model runtime and decoder."""
     # The meter runs one inference per digit, in a batch, while holding its model
     # lock. An on_result automation on the same runtime breaks that: a pending
     # result makes the next digits of the batch fail, and an automation that
     # unloads the model would wait on the lock the batch holds.
+    full_config = fv.full_config.get()
+    id_path = full_config.get_path_for_id(config[CONF_MODEL])
+    model_type = full_config.get_config_for_path(id_path).type
+    if not (
+        _is_runtime(model_type, TFLiteMicroHelper)
+        or _is_runtime(model_type, EspdlRuntime)
+    ):
+        raise cv.Invalid(
+            "model must be the id of a tflite_micro_runtime or espdl_runtime entry",
+            path=[CONF_MODEL],
+        )
     runtime = fv.get_declaring_config(config[CONF_MODEL])
     if runtime.get("on_result"):
         raise cv.Invalid(
@@ -301,8 +332,10 @@ async def to_code(config):
 
     # The model itself is loaded, validated and post-processed by the referenced
     # tflite_micro_runtime instance (MULTI_CONF, one entry per model).
-    tflite_var = await cg.get_variable(config[CONF_MODEL])
-    cg.add(var.set_tflite(tflite_var))
+    model_id, model_var = await cg.get_variable_with_full_id(config[CONF_MODEL])
+    if _is_runtime(model_id.type, EspdlRuntime):
+        cg.add_define("USE_METER_READER_ESPDL")
+    cg.add(var.set_tflite(model_var))
 
     if "show_crop_areas" in config:
         cg.add(var.set_show_crop_areas(config["show_crop_areas"]))
