@@ -153,7 +153,11 @@ def _final_validate(config: ConfigType) -> None:
             f"std::string",
             path=[CONF_CROP_ZONES_GLOBAL],
         )
-    width, height = _frame_size(str(camera_config[CONF_RESOLUTION]))
+    if (camera_window := camera_config.get(esp32_camera.CONF_WINDOW)) is not None:
+        # The camera delivers its sensor window, not the whole resolution.
+        width, height = camera_window[CONF_WIDTH], camera_window[CONF_HEIGHT]
+    else:
+        width, height = _frame_size(str(camera_config[CONF_RESOLUTION]))
     # Read back by to_code, to size the decoder's buffer at boot.
     config[CONF_WIDTH], config[CONF_HEIGHT] = width, height
 
