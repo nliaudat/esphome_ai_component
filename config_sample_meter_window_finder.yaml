@@ -1,0 +1,113 @@
+# Sample: read a mechanical counter without measuring anything, on an AI-On-The-Edge-Cam ESP32-S3 with an OV2640.
+# meter_window_finder finds the counter in the picture, then sets the camera's window, the crop zone and the rotation
+# of meter_window_reader. Guide: wiki/Whole Counter Reader.md
+#
+# Needs a secrets.yaml with wifi_ssid_1, wifi_password_1, wifi_ssid_2, wifi_password_2 and fallback_hotspot_password.
+
+substitutions:
+  name: sample-meter-finder
+  friendly_name: "Sample Meter Finder"
+  id_prefix: mfind
+
+  revision: "0.1"
+  esphome_min_version: "2026.12.0"
+
+  # The whole picture. Do not add a `window:` to the camera: the finder sets it.
+  camera_resolution: 1600x1200
+  camera_jpeg_quality: "10"
+  camera_max_framerate: 1fps
+  camera_idle_framerate: 0.2fps
+
+  update_interval: 60s
+  models_url: https://github.com/nliaudat/meternet/blob/72dbedb545b2c71d8120b379c81a6e0cfbc0438a/models
+
+external_components: !include tflite_internal_components.yaml
+
+ota:
+  - platform: esphome
+
+safe_mode:
+
+api:
+  reboot_timeout: 0s
+  actions:
+    # Tells the validator the value now on the meter, so that it does not have to find it out.
+    - action: set_last_valid_value
+      variables:
+        value: int
+      then:
+        - lambda: id(${id_prefix}_validator).set_last_valid_reading(value);
+
+http_request:
+
+# Downloaded for a search only. Keep a commit in the URL: the firmware holds the checksum of the file.
+tflite_http_runtime:
+  - id: ${id_prefix}_finder_model
+    url: ${models_url}/finder_uint8.tflite
+  - id: ${id_prefix}_updown_model
+    url: ${models_url}/updown_uint8.tflite
+
+# The finder writes the zone here.
+globals:
+  - id: ${id_prefix}_crop_zones
+    type: std::string
+
+flash_light_controller:
+  id: ${id_prefix}_flash_controller
+  flash_light: ${id_prefix}_flash
+  flash_pre_time: 7s  # until the camera has adapted to the light
+  flash_post_time: 200ms
+
+meter_window_finder:
+  id: ${id_prefix}_finder
+  camera_id: ${id_prefix}_espcam
+  reader_id: ${id_prefix}_reader
+  finder_model_id: ${id_prefix}_finder_model
+  updown_model_id: ${id_prefix}_updown_model
+  flash_light_controller: ${id_prefix}_flash_controller
+  status:
+    name: "Counter Finder"
+
+button:
+  - platform: template
+    name: "Find Counter"
+    icon: "mdi:image-search"
+    entity_category: config
+    on_press:
+      - lambda: id(${id_prefix}_finder).find();
+
+value_validator:
+  id: ${id_prefix}_validator
+  max_absolute_diff: 300  # the most that the counter can move between two readings, in its last digit
+  persist_state: true
+
+meter_window_reader:
+  - id: ${id_prefix}_model
+    reader_id: ${id_prefix}_reader
+    model: samples/models/meternet_reader_uint8.tflite
+    tensor_arena_size: 1400KB
+    camera_id: ${id_prefix}_espcam
+    crop_zones_global: ${id_prefix}_crop_zones
+    update_interval: ${update_interval}
+    confidence_threshold: 0.7  # a reading below this is not published as a value
+    validator: ${id_prefix}_validator
+    flash_light_controller: ${id_prefix}_flash_controller
+    value:
+      name: "Meter Reading"
+      # Adapt to your meter. For three decimal wheels, add: filters: [{multiply: 0.001}]
+      unit_of_measurement: L
+      device_class: water
+      state_class: total_increasing
+    confidence:
+      name: "Meter Reading Confidence"
+    reading:
+      name: "Meter Reading Digits"
+
+packages:
+  - !include boards/board_AI-On-The-Edge-Cam_Esp32-S3.yaml
+  - !include esp32_camera.yaml
+  - !include camera_webserver.yaml  # live picture on port 8080
+  - !include camera_options.yaml  # picture settings in Home Assistant
+  - !include globals.yaml  # used by the board and by the picture settings
+  - !include wifi.yaml
+  - !include logger.yaml

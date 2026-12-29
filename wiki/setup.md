@@ -1,5 +1,7 @@
 ## Setup :
 
+To read a whole mechanical counter without drawing any zone, on an ESP32-S3, follow [Whole-counter reader with automatic setup](Whole%20Counter%20Reader.md) instead.
+
 
 ### Prerequisites
 - Python ([python.org](https://python.org))

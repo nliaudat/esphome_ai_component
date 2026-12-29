@@ -58,7 +58,7 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; wake words use `tflite_wake_word`. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[tflite_wake_word](./components/tflite_wake_word)** | Wake word detection with `micro_wake_word`'s YAML and model manifests on `tflite_audio` and `tflite_micro_runtime`, including the voice activity model and the multi-class and non-streaming models of #23387. ESPHome's `micro_wake_word` needs esp-tflite-micro 1.4.1 and does not build next to the runtime. Starts `voice_assistant` from an automation. See [docs](./docs/tflite_wake_word.rst). |
 | **[tflite_forecast](./components/tflite_forecast)** | Forecasts a floor heated room's temperature 1 to 48 hours ahead from 48 hours of history, with the [tiny-thermal-model](https://github.com/nliaudat/tiny-thermal-model) forecast model. Predicts only, controls nothing. |
-| **[meter_window_finder](./components/meter_window_finder)** | Finds the counter in the whole camera frame and sets the camera window, crop zone and rotation of `meter_window_reader`. Its models are downloaded only for a search (alpha). |
+| **[meter_window_finder](./components/meter_window_finder)** | Finds the counter in the whole camera frame and sets the camera window, crop zone and rotation of `meter_window_reader`. Its models are downloaded only for a search (alpha, [guide](./wiki/Whole%20Counter%20Reader.md), [sample](./config_sample_meter_window_finder.yaml)). |
 | **[meter_window_reader](./components/meter_window_reader)** | Reads a whole mechanical counter from camera frames with `tflite_meter_window`: one crop zone around all the wheels, any rotation, with `value_validator`, `flash_light_controller` and `data_collector` support ([sample](./config_sample_meter_window_reader.yaml)). |
 | **[tflite_meter_window](./components/tflite_meter_window)** | Reads a whole mechanical counter in one inference, from a 48 x 320 window: digits, confidence, and whether the reading needs a check. For the [meternet](https://github.com/nliaudat/meternet) reader ([sample](./config_sample_meter_window.yaml)). |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
@@ -302,7 +302,11 @@ meter_reader_tflite:
 
 #### Option E: Whole-Counter Reader (TFLite, Alpha)
 
-One crop zone around the whole counter instead of one per digit. It needs an ESP32-S3 with PSRAM, and has not run on a board with a camera yet:
+Reads all the wheels at once. It needs an ESP32-S3 with PSRAM, and has run on one real water meter so far.
+
+**With automatic setup**, the board finds the counter in the picture by itself, so you measure no crop zone. Follow the [guide](./wiki/Whole%20Counter%20Reader.md), with [config_sample_meter_window_finder.yaml](./config_sample_meter_window_finder.yaml).
+
+**By hand**, with one crop zone around the whole counter instead of one per digit:
 
 ```yaml
 globals:

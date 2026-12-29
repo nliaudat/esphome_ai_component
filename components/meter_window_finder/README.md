@@ -20,6 +20,9 @@ A search:
 It searches at the first boot, and when you call `find()`, after you moved the camera for
 example. At a restart it uses the stored result, without a search or a download.
 
+The [guide](../../wiki/Whole%20Counter%20Reader.md) explains the whole setup step by step, with
+[config_sample_meter_window_finder.yaml](../../config_sample_meter_window_finder.yaml).
+
 ## Requirements
 
 - An ESP32-S3 with 8 MB of PSRAM. A search needs an estimated 4.6 MB, next to the 1.1 MB of the reader.
