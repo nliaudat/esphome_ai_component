@@ -1,0 +1,15 @@
+# ESPHome build test: tflite_meter_window on ESP32 (ESP-IDF)
+esphome:
+  name: test-meter-window-esp32
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+psram:
+
+logger:
+  level: DEBUG
+
+<<: !include common.yaml

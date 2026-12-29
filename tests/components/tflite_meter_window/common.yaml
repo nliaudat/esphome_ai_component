@@ -1,0 +1,26 @@
+# ESPHome build test: tflite_meter_window (common)
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+tflite_meter_window:
+  - id: test_window
+    decoder_id: test_window_decoder
+    model: ../../../samples/models/meternet_reader_uint8.tflite
+    tensor_arena_size: 1400KB
+    on_result:
+      - lambda: |-
+          const auto &reading = id(test_window_decoder)->reading();
+          ESP_LOGI("test", "%s, %.3f, %s", reading.digits, reading.confidence,
+                   id(test_window_decoder)->is_sure() ? "sure" : "check");
+  # A second entry, with every option of the component
+  - id: test_window_options
+    model: ../../../samples/models/meternet_reader_uint8.tflite
+    compressed: true
+    tensor_arena_size: 1400KB
+    frame_width: 640
+    frame_height: 96
+    blank_threshold: 0.95
+    confidence_threshold: 0.8

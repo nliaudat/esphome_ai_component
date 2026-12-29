@@ -6,7 +6,7 @@
 # An inference blocks the main loop; the board package sets the task watchdog to 30 s.
 #
 # The model and samples/meter_window/vectors.h go together. After a new export:
-#   python tools/meter_window_vectors.py D:/meternet/work/tflite_reader/vectors
+#   python tools/meter_window_vectors.py D:/meternet/work/tflite_uint8/vectors
 
 substitutions:
   name: sample-meter-window
@@ -35,8 +35,9 @@ safe_mode:
 api:
   reboot_timeout: 0s
 
-tflite_image:
+tflite_meter_window:
   - id: ${id_prefix}_reader
+    decoder_id: ${id_prefix}_decoder
     model: ${model_file}
     compressed: ${model_in_psram}
     # Where the search for the smallest arena starts; the log gives the size found.
@@ -60,29 +61,6 @@ interval:
     then:
       - lambda: |-
           static const char *const TAG = "meter_window";
-          constexpr size_t SLOTS = 10;
-          constexpr size_t CLASSES = 11;
-          constexpr size_t BLANK = CLASSES - 1;
-          constexpr uint8_t BLANK_SURE = 231;  // 0.9 at the output scale of 1/256
-
-          // Digits and confidence of one output; whole digits need no carry between the wheels.
-          auto read_slots = [](const uint8_t *output, char *digits) -> float {
-            uint8_t lowest = 255;
-            size_t count = 0;
-            for (; count < SLOTS; count++) {
-              const uint8_t *scores = output + count * CLASSES;
-              if (scores[BLANK] >= BLANK_SURE) {
-                lowest = std::min(lowest, scores[BLANK]);
-                break;
-              }
-              const uint8_t *best = std::max_element(scores, scores + BLANK);
-              digits[count] = static_cast<char>('0' + (best - scores));
-              lowest = std::min(lowest, *best);
-            }
-            digits[count] = '\0';
-            return lowest / 256.0f;
-          };
-
           auto *reader = id(${id_prefix}_reader);
           if (!reader->is_model_loaded()) {
             ESP_LOGE(TAG, "FAIL: the model is not loaded, see the log of the boot");
@@ -99,11 +77,12 @@ interval:
           if (!ran || output == nullptr || output->bytes != sizeof(vector.output)) {
             ESP_LOGE(TAG, "%s: the inference failed after %" PRIu32 " ms", vector.name, time_ms);
           } else {
-            char digits[SLOTS + 1];
-            char expected[SLOTS + 1];
-            const float confidence = read_slots(output->data.uint8, digits);
-            const float expected_confidence = read_slots(vector.output, expected);
-            same_digits = strcmp(digits, expected) == 0;
+            const auto &reading = id(${id_prefix}_decoder)->reading();
+            // The PC's output bytes, read by the same rule.
+            tflite_meter_window::WindowReading expected;
+            tflite_meter_window::read_window(expected, sizeof(vector.output) / tflite_meter_window::CLASSES, 0.9f,
+                                             [&vector](size_t index) { return vector.output[index] / 256.0f; });
+            same_digits = strcmp(reading.digits, expected.digits) == 0;
             int different = 0;
             int largest = 0;
             for (size_t i = 0; i < sizeof(vector.output); i++) {
@@ -111,9 +90,10 @@ interval:
               different += difference != 0;
               largest = std::max(largest, difference);
             }
-            ESP_LOGI(TAG, "%s: %s, %" PRIu32 " ms, read %s (%.3f), PC %s (%.3f), %d of %zu bytes differ, by up to %d",
-                     vector.name, same_digits ? "same" : "DIFFERENT", time_ms, digits, confidence, expected,
-                     expected_confidence, different, sizeof(vector.output), largest);
+            ESP_LOGI(TAG, "%s: %s, %" PRIu32 " ms, read %s (%.3f, %s), PC %s (%.3f), %d of %zu bytes differ, by up to %d",
+                     vector.name, same_digits ? "same" : "DIFFERENT", time_ms, reading.digits, reading.confidence,
+                     id(${id_prefix}_decoder)->is_sure() ? "sure" : "check", expected.digits, expected.confidence,
+                     different, sizeof(vector.output), largest);
           }
           id(${id_prefix}_wrong) += !same_digits;
           id(${id_prefix}_slowest_ms) = std::max(id(${id_prefix}_slowest_ms), time_ms);

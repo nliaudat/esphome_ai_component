@@ -21,6 +21,7 @@
     - meter_reader_tflite
     - ssocr_reader_legacy
     - ssocr_reader_runner
+    - tflite_meter_window
     - value_validator
 
 # One entry per pull request of VENDORED.md.
