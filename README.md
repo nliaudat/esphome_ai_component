@@ -91,7 +91,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome).
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | Operator table and resolver |
 | `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | PSRAM-aware tensor arena allocator |
 | `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | Output post-processing |
-| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | Model loader and CRC32 verification |
+| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286), [#24956](https://github.com/esphome/esphome/pull/24956) | Model loader and CRC32 verification |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | Debug logging for models |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | Model file reader |
 | `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | Lock shared by every model invocation |
@@ -112,6 +112,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome).
 | `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | Wake word detection with streaming and windowed models |
 | `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `micro_wake_word` drop-in on `tflite_audio` |
 | `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | Room temperature forecast |
+| `tflite_http_runtime` | [#24957](https://github.com/esphome/esphome/pull/24957) | Downloads a model into PSRAM only while it runs ([sample](./config_sample_http_model.yaml)) |
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |

@@ -6,7 +6,7 @@ configuration builds from this repository alone and does not change when a pull 
 updated.
 
 Each folder is the `esphome/components/<name>` folder of the pull request head listed below,
-copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
+copied on 2026-12-10 and updated on 2026-12-29. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
 
 | Component | Pull request | Commit |
 |---|---|---|
@@ -14,7 +14,7 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `c30e2ee7e3a8` |
 | `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `da0dd47b2d2c` |
 | `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `18b0af2a1066` |
-| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | `3113df4415c0` |
+| `tflite_model_loader` | [#24956](https://github.com/esphome/esphome/pull/24956) | `af45b5cafceb` |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `a48f4f6a05ba` |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `f23731f4cee7` |
 | `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `3997c59838f1` |
@@ -42,6 +42,7 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
 | `espdl_runtime` | [#24798](https://github.com/esphome/esphome/pull/24798) | `d99f1cadf788` |
 | `espdl_image`, `image_fill` | [#24800](https://github.com/esphome/esphome/pull/24800) | `68a913165351` |
 | `const` | [#24799](https://github.com/esphome/esphome/pull/24799) | `53f1eb930851` |
+| `tflite_http_runtime` | [#24957](https://github.com/esphome/esphome/pull/24957) | `340c5f2501c8` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
 #22766 one.
@@ -80,6 +81,7 @@ copied on 2026-12-10 and updated on 2026-12-26. The copies build on ESPHome **20
   window), `tflite_audio_engine` (#24317, capture and features) and `tflite_audio` (#24318, the detector). They
   replace the single `tflite_audio` folder of #24144.
 - `tflite_detection` is the head of #23385, with the YOLOv5 and YOLOv8 outputs; it contains #23110.
+- `tflite_model_loader` is the head of #24956, which adds `HttpModel` to #21286 and contains it.
 - `tflite_text` is the head of #23386, with the WordPiece tokenizer; it contains #23114.
 
 ## Not copied
