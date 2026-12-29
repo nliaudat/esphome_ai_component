@@ -12,7 +12,7 @@ copied on 2026-12-10 and updated on 2026-12-29. The copies build on ESPHome **20
 |---|---|---|
 | `tflite_model_source` | [#21282](https://github.com/esphome/esphome/pull/21282) | `dd4e195a9972` |
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `c30e2ee7e3a8` |
-| `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `da0dd47b2d2c` |
+| `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `e2d730adb1cb` |
 | `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `18b0af2a1066` |
 | `tflite_model_loader` | [#24956](https://github.com/esphome/esphome/pull/24956) | `af45b5cafceb` |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `a48f4f6a05ba` |
@@ -32,16 +32,16 @@ copied on 2026-12-10 and updated on 2026-12-29. The copies build on ESPHome **20
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | `c557061c45cf` |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | `94af1f64f5a6` |
 | `tflite_text` | [#23386](https://github.com/esphome/esphome/pull/23386) | `7b1278f97d84` |
-| `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `f86feb53f509` |
-| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `6a2bde8b6ef9` |
+| `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `3f81c7e19f7b` |
+| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `a3ab52bc1716` |
 | `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `1f5c7494dbb9` |
-| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `b4a5b78e40b1` |
+| `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `3d7018ce90c0` |
 | `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `3d40ff8e8674` |
-| `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `4569bb74a601` |
+| `ssocr_reader` | [#23000](https://github.com/esphome/esphome/pull/23000) | `11fc590ebfe0` |
 | `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | `106186b13f86` |
-| `espdl_runtime` | [#24798](https://github.com/esphome/esphome/pull/24798) | `d99f1cadf788` |
-| `espdl_image`, `image_fill` | [#24800](https://github.com/esphome/esphome/pull/24800) | `68a913165351` |
-| `const` | [#24799](https://github.com/esphome/esphome/pull/24799) | `53f1eb930851` |
+| `espdl_runtime` | [#24798](https://github.com/esphome/esphome/pull/24798) | `c7212c01f587` |
+| `espdl_image`, `image_fill` | [#24800](https://github.com/esphome/esphome/pull/24800) | `50322d88c7ba` |
+| `const` | [#24799](https://github.com/esphome/esphome/pull/24799) | `de4d75a9786a` |
 | `tflite_http_runtime` | [#24957](https://github.com/esphome/esphome/pull/24957) | `340c5f2501c8` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
