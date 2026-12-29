@@ -126,11 +126,11 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
-def _frame_size(resolution: str) -> tuple[int, int]:
+def frame_size(resolution: str) -> tuple[int, int]:
     """Width and height of an esp32_camera resolution, also for a name like VGA."""
-    frame_size = str(esp32_camera.FRAME_SIZES[resolution.upper()])
+    size = str(esp32_camera.FRAME_SIZES[resolution.upper()])
     for name, value in esp32_camera.FRAME_SIZES.items():
-        if str(value) == frame_size and "X" in name:
+        if str(value) == size and "X" in name:
             width, height = name.split("X")
             return int(width), int(height)
     raise cv.Invalid(f"Unknown camera resolution {resolution}")
@@ -156,11 +156,16 @@ def _final_validate(config: ConfigType) -> None:
             f"std::string",
             path=[CONF_CROP_ZONES_GLOBAL],
         )
+    finders = fv.full_config.get().get("meter_window_finder") or []
+    if any(finder[CONF_READER_ID] == config[CONF_READER_ID] for finder in finders):
+        # The finder sets the camera's window at run time, so the decoder allocates its
+        # buffer for the first frame; one for the whole frame could be several MB.
+        return
     if (camera_window := camera_config.get(esp32_camera.CONF_WINDOW)) is not None:
         # The camera delivers its sensor window, not the whole resolution.
         width, height = camera_window[CONF_WIDTH], camera_window[CONF_HEIGHT]
     else:
-        width, height = _frame_size(str(camera_config[CONF_RESOLUTION]))
+        width, height = frame_size(str(camera_config[CONF_RESOLUTION]))
     # Read back by to_code, to size the decoder's buffer at boot.
     config[CONF_WIDTH], config[CONF_HEIGHT] = width, height
 
@@ -185,8 +190,7 @@ async def to_code(config: ConfigType) -> None:
                 camera_decoder.OUTPUT_TYPES, upper=True
             )("RGB888"),
             CONF_ROTATION: 0,
-            CONF_WIDTH: config[CONF_WIDTH],
-            CONF_HEIGHT: config[CONF_HEIGHT],
+            **{key: config[key] for key in (CONF_WIDTH, CONF_HEIGHT) if key in config},
         }
     )
 

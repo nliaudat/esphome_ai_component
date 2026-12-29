@@ -19,6 +19,7 @@
     - flash_light_controller
     - legacy_meter_reader_tflite
     - meter_reader_tflite
+    - meter_window_finder
     - meter_window_reader
     - ssocr_reader_legacy
     - ssocr_reader_runner

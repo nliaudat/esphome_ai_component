@@ -87,6 +87,8 @@ A complete example is
 
 ## Set the crop zone
 
+[`meter_window_finder`](../meter_window_finder/README.md) can do this for you. By hand:
+
 The zone is measured in pixels of the **rotated** frame, at the camera's `resolution`.
 
 1. Save a picture from the camera, in Home Assistant for example, at its full size.

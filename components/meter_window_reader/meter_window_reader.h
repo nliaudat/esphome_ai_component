@@ -48,7 +48,10 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   /// Clockwise degrees that make the counter level; the crop zone is measured in the rotated frame.
   void set_rotation(float degrees) { this->rotation_ = degrees; }
   /// The crop zone as JSON, [[x1,y1,x2,y2]]; a changed string is used from the next reading on.
-  void set_crop_zones(std::string &zones) { this->zones_.set_crop_zones_global(&zones); }
+  void set_crop_zones(std::string &zones) {
+    this->zones_global_ = &zones;
+    this->zones_.set_crop_zones_global(&zones);
+  }
   void set_value_sensor(sensor::Sensor *sensor) { this->value_sensor_ = sensor; }
   void set_confidence_sensor(sensor::Sensor *sensor) { this->confidence_sensor_ = sensor; }
   void set_reading_text_sensor(text_sensor::TextSensor *sensor) { this->reading_text_sensor_ = sensor; }
@@ -66,6 +69,12 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   /// Writes the frame and the window of the next successful reading to the log, for tools/compare_meter_window.py.
   void request_dump() { this->dump_requested_ = true; }
 #endif
+
+  /// While on hold no reading starts; one in progress still ends. For a component that moves the camera's window.
+  void set_hold(bool hold) { this->hold_ = hold; }
+  bool is_busy() const { return this->state_.load(std::memory_order_acquire) != STATE_IDLE; }
+  /// Read another part of the frame from the next reading on. Call it while the reader is not busy.
+  void look_at(const Zone &zone, float rotation);
 
   void setup() override;
   void update() override;
@@ -115,6 +124,7 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   data_collector::DataCollector *collector_{nullptr};
 #endif
   esp32_camera_utils::CropZoneHandler zones_;
+  std::string *zones_global_{nullptr};
   StaticTask task_;
   float rotation_{0.0f};
   int window_width_;
@@ -133,6 +143,7 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   bool sure_{false};
 
   bool skip_frame_{false};
+  bool hold_{false};
 #ifdef USE_METER_WINDOW_READER_DUMP
   bool dump_requested_{false};
   bool dump_frame_{false};  // this reading is to be dumped, so its frame is kept; set before STATE_READING

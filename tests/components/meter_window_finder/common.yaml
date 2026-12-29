@@ -1,0 +1,90 @@
+# ESPHome build test: meter_window_finder (common), with every option
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+wifi:
+  ssid: "test"
+  password: "testtest"
+
+esp32_camera:
+  id: test_camera
+  name: Test Camera
+  external_clock:
+    pin: ${external_clock_pin}
+    frequency: 20MHz
+  i2c_pins:
+    sda: ${i2c_sda_pin}
+    scl: ${i2c_scl_pin}
+  data_pins: ${data_pins}
+  vsync_pin: ${vsync_pin}
+  href_pin: ${href_pin}
+  pixel_clock_pin: ${pixel_clock_pin}
+  resolution: 1600x1200
+  pixel_format: JPEG
+
+output:
+  - platform: gpio
+    id: test_flash_output
+    pin: ${flash_pin}
+
+light:
+  - platform: binary
+    id: test_flash
+    output: test_flash_output
+
+flash_light_controller:
+  id: test_flash_controller
+  flash_light: test_flash
+
+value_validator:
+  id: test_validator
+
+globals:
+  - id: test_zones
+    type: std::string
+
+interval:
+  - interval: 1h
+    then:
+      - lambda: id(test_finder).find();
+
+meter_window_reader:
+  - id: test_model
+    reader_id: test_reader
+    camera_id: test_camera
+    model: ../../../samples/models/meternet_reader_uint8.tflite
+    compressed: ${compressed}
+    tensor_arena_size: 1400KB
+    crop_zones_global: test_zones
+    update_interval: 60s
+    blank_threshold: 0.9
+    confidence_threshold: 0.7
+    validator: test_validator
+    flash_light_controller: test_flash_controller
+    value:
+      name: "Test Value"
+    confidence:
+      name: "Test Confidence"
+    reading:
+      name: "Test Reading"
+
+http_request:
+
+tflite_http_runtime:
+  - id: test_finder_model
+    url: https://github.com/nliaudat/meternet/blob/72dbedb545b2c71d8120b379c81a6e0cfbc0438a/models/finder_uint8.tflite
+  - id: test_updown_model
+    url: https://github.com/nliaudat/meternet/blob/72dbedb545b2c71d8120b379c81a6e0cfbc0438a/models/updown_uint8.tflite
+
+meter_window_finder:
+  id: test_finder
+  camera_id: test_camera
+  reader_id: test_reader
+  finder_model_id: test_finder_model
+  updown_model_id: test_updown_model
+  flash_light_controller: test_flash_controller
+  status:
+    name: "Test Finder Status"

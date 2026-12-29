@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstdio>
 #include <cstdlib>
 
 #include "esphome/core/hal.h"
@@ -59,7 +60,21 @@ void MeterWindowReader::dump_config() {
   LOG_TEXT_SENSOR("  ", "Reading", this->reading_text_sensor_);
 }
 
+void MeterWindowReader::look_at(const Zone &zone, float rotation) {
+  this->rotation_ = rotation;
+  if (this->zones_global_ == nullptr)
+    return;
+  // Written to the global, so that it can be seen and corrected there.
+  char text[40];
+  snprintf(text, sizeof(text), "[[%d,%d,%d,%d]]", zone.x1, zone.y1, zone.x2, zone.y2);
+  *this->zones_global_ = text;
+}
+
 void MeterWindowReader::update() {
+  if (this->hold_) {
+    ESP_LOGD(TAG, "On hold; skipping this reading");
+    return;
+  }
   if (this->state_.load(std::memory_order_acquire) != STATE_IDLE) {
     ESP_LOGW(TAG, "The previous reading is not finished; skipping this one");
     return;
