@@ -116,6 +116,7 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   Zone zone_{};
   tflite_meter_window::WindowReading reading_{};
   uint32_t cut_ms_{0};
+  uint32_t inference_ms_{0};
   uint32_t total_ms_{0};
   bool succeeded_{false};
   bool sure_{false};

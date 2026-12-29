@@ -153,9 +153,11 @@ bool MeterWindowReader::read_frame_() {
   }
   this->cut_ms_ = millis() - decoded;
   const size_t window_size = static_cast<size_t>(this->window_width_) * this->window_height_ * 3;
+  const uint32_t cut = millis();
   // run() logs the reason of a failure.
   if (!this->runtime_->run(this->window_, window_size))
     return false;
+  this->inference_ms_ = millis() - cut;
   this->reading_ = this->window_decoder_->reading();
   this->sure_ = this->window_decoder_->is_sure();
   this->total_ms_ = millis() - start;
@@ -174,8 +176,9 @@ void MeterWindowReader::loop() {
 
 void MeterWindowReader::publish_() {
   const auto &reading = this->reading_;
-  ESP_LOGD(TAG, "Read %s, confidence %.3f%s, in %" PRIu32 " ms (%" PRIu32 " ms to cut the window)", reading.digits,
-           reading.confidence, this->sure_ ? "" : " (check)", this->total_ms_, this->cut_ms_);
+  ESP_LOGD(TAG, "Read %s, confidence %.3f%s, in %" PRIu32 " ms (cut %" PRIu32 " ms, inference %" PRIu32 " ms)",
+           reading.digits, reading.confidence, this->sure_ ? "" : " (check)", this->total_ms_, this->cut_ms_,
+           this->inference_ms_);
   if (this->confidence_sensor_ != nullptr)
     this->confidence_sensor_->publish_state(reading.confidence * 100.0f);
   if (this->reading_text_sensor_ != nullptr)
