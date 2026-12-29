@@ -10,6 +10,7 @@
 /components/flash_light_controller/ @nliaudat
 /components/data_collector/        @nliaudat
 /components/tflite_forecast/       @nliaudat
+/components/meter_window_reader/   @nliaudat
 /components/tflite_meter_window/   @nliaudat
 /components/espdl_image/           @nliaudat
 /components/espdl_runtime/         @nliaudat

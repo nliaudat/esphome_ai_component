@@ -25,6 +25,8 @@ DOMAIN = "tflite_meter_window"
 # The library components are loaded for the model; only this one appears in the YAML.
 AUTO_LOAD = ["tflite_image", "tflite_micro_runtime"]
 MULTI_CONF = True
+# Loaded by meter_window_reader, it must not get an entry of its own.
+MULTI_CONF_NO_DEFAULT = True
 
 CONF_BLANK_THRESHOLD = "blank_threshold"
 CONF_CONFIDENCE_THRESHOLD = "confidence_threshold"
@@ -95,17 +97,16 @@ def validate_model_io(model_path: Path) -> None:
         )
 
 
-def _final_validate(config: ConfigType) -> None:
-    """Check the model while validating, so a bad one is a config error."""
+def final_validate_window(config: ConfigType) -> None:
+    """Check the model while validating; meter_window_reader reuses it."""
     validate_model_io(final_validate_image(config))
 
 
-FINAL_VALIDATE_SCHEMA = _final_validate
+FINAL_VALIDATE_SCHEMA = final_validate_window
 
 
-async def to_code(config: ConfigType) -> None:
-    """Create the runtime helper from this entry, then the pipeline and decoder."""
-    var, model_path = await declare_model(config)
+async def configure(var: cg.MockObj, config: ConfigType, model_path: Path) -> None:
+    """Create the image pipeline and the decoder for one model."""
     validate_model_io(model_path)
     cg.add(var.set_input_pipeline(build_pipeline(config, model_path)))
     decoder = cg.new_Pvariable(
@@ -114,3 +115,9 @@ async def to_code(config: ConfigType) -> None:
         config[CONF_CONFIDENCE_THRESHOLD],
     )
     cg.add(var.set_output_decoder(decoder))
+
+
+async def to_code(config: ConfigType) -> None:
+    """Create the runtime helper from this entry, then the pipeline and decoder."""
+    var, model_path = await declare_model(config)
+    await configure(var, config, model_path)

@@ -58,6 +58,7 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; wake words use `tflite_wake_word`. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[tflite_wake_word](./components/tflite_wake_word)** | Wake word detection with `micro_wake_word`'s YAML and model manifests on `tflite_audio` and `tflite_micro_runtime`, including the voice activity model and the multi-class and non-streaming models of #23387. ESPHome's `micro_wake_word` needs esp-tflite-micro 1.4.1 and does not build next to the runtime. Starts `voice_assistant` from an automation. See [docs](./docs/tflite_wake_word.rst). |
 | **[tflite_forecast](./components/tflite_forecast)** | Forecasts a floor heated room's temperature 1 to 48 hours ahead from 48 hours of history, with the [tiny-thermal-model](https://github.com/nliaudat/tiny-thermal-model) forecast model. Predicts only, controls nothing. |
+| **[meter_window_reader](./components/meter_window_reader)** | Reads a whole mechanical counter from camera frames with `tflite_meter_window`: one crop zone around all the wheels, any rotation, with `value_validator`, `flash_light_controller` and `data_collector` support ([sample](./config_sample_meter_window_reader.yaml)). |
 | **[tflite_meter_window](./components/tflite_meter_window)** | Reads a whole mechanical counter in one inference, from a 48 x 320 window: digits, confidence, and whether the reading needs a check. For the [meternet](https://github.com/nliaudat/meternet) reader ([sample](./config_sample_meter_window.yaml)). |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
@@ -297,6 +298,30 @@ meter_reader_tflite:
 
 > [!NOTE]
 > **Rotation behavior**: The `rotation` option of `meter_reader_tflite` only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
+
+#### Option E: Whole-Counter Reader (TFLite, Alpha)
+
+One crop zone around the whole counter instead of one per digit. It needs an ESP32-S3 with PSRAM, and has not run on a board with a camera yet:
+
+```yaml
+globals:
+  - id: my_crop_zones
+    type: std::string
+    initial_value: '"[[120,200,520,260]]"'   # around all the wheels, no margin
+
+meter_window_reader:
+  - id: my_model
+    reader_id: my_reader
+    model: samples/models/meternet_reader_uint8.tflite
+    tensor_arena_size: 1400KB
+    camera_id: my_camera
+    crop_zones_global: my_crop_zones
+    update_interval: 60s
+    value:
+      name: "Meter reading"
+```
+
+Setting the zone, options and accuracy: [meter_window_reader](./components/meter_window_reader/README.md).
 
 ### 3. Runtime Configuration (Home Assistant)
 

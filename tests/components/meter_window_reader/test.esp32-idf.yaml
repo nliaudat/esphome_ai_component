@@ -1,0 +1,27 @@
+# ESPHome build test: meter_window_reader on ESP32 (ESP-IDF)
+substitutions:
+  external_clock_pin: GPIO0
+  i2c_sda_pin: GPIO26
+  i2c_scl_pin: GPIO27
+  data_pins: [GPIO5, GPIO18, GPIO19, GPIO21, GPIO36, GPIO39, GPIO34, GPIO35]
+  vsync_pin: GPIO25
+  href_pin: GPIO23
+  pixel_clock_pin: GPIO22
+  flash_pin: GPIO4
+  # The firmware does not fit the app partition of a 4 MB flash otherwise.
+  compressed: "true"
+
+esphome:
+  name: test-window-reader-esp32
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+psram:
+
+logger:
+  level: DEBUG
+
+<<: !include common.yaml

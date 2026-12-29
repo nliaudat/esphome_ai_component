@@ -1,0 +1,61 @@
+# Sample: read a mechanical counter with the camera of a Freenove ESP32-S3 N8R8 and the meternet reader.
+#
+# 1. Set `rotation` so that the counter is level, digits upright (degrees, clockwise).
+# 2. Set the crop zone to the counter: [[x1,y1,x2,y2]] in the rotated picture, from the left edge of the first
+#    wheel to the right edge of the last one, and the height of the wheels' opening. One zone for all wheels.
+
+substitutions:
+  name: sample-meter-reader
+  friendly_name: "Sample Meter Reader"
+  id_prefix: mread
+
+  revision: "0.1"
+  esphome_min_version: "2026.12.0"
+
+  camera_resolution: 640x480
+  camera_jpeg_quality: "10"
+  camera_max_framerate: 5fps
+  camera_idle_framerate: 0.1fps
+
+  crop_zone: "[[120,200,520,260]]"
+  rotation: "0"
+  update_interval: 60s
+
+external_components: !include tflite_internal_components.yaml
+
+ota:
+  - platform: esphome
+
+safe_mode:
+
+api:
+  reboot_timeout: 0s
+
+globals:
+  - id: ${id_prefix}_crop_zones
+    type: std::string
+    initial_value: '"${crop_zone}"'
+
+meter_window_reader:
+  - id: ${id_prefix}_model
+    reader_id: ${id_prefix}_reader
+    model: samples/models/meternet_reader_uint8.tflite
+    tensor_arena_size: 1400KB
+    camera_id: ${id_prefix}_espcam
+    crop_zones_global: ${id_prefix}_crop_zones
+    rotation: ${rotation}
+    update_interval: ${update_interval}
+    # A reading below this confidence is not published as a value.
+    confidence_threshold: 0.7
+    value:
+      name: "${friendly_name} Value"
+    confidence:
+      name: "${friendly_name} Confidence"
+    reading:
+      name: "${friendly_name} Reading"
+
+packages:
+  - !include boards/board_freenove_esp32-s3-n8r8.yaml
+  - !include esp32_camera.yaml
+  - !include wifi.yaml
+  - !include logger.yaml
