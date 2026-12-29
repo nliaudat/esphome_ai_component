@@ -48,7 +48,7 @@ This are the crop zone for digit identification
 
 ## Configuration (Camera, ROI & Zones)
 
-*(See also: [Understanding Crop Zones and Loop Time Performance](setting_crop_zones.md) for details on optimizing your ESP32's processing speed.)*
+*(See also: [Understanding Crop Zones and Loop Time Performance](Crop%20Zones%20and%20Performance.md) for details on optimizing your ESP32's processing speed.)*
 
 We provide a graphical tool to easily configure your camera rotation, window (ROI), and digit/dial zones.
 
