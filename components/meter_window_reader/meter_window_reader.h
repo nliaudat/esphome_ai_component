@@ -62,6 +62,11 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   void set_data_collector(data_collector::DataCollector *collector) { this->collector_ = collector; }
 #endif
 
+#ifdef USE_METER_WINDOW_READER_DUMP
+  /// Writes the frame and the window of the next successful reading to the log, for tools/compare_meter_window.py.
+  void request_dump() { this->dump_requested_ = true; }
+#endif
+
   void setup() override;
   void update() override;
   void loop() override;
@@ -77,6 +82,7 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
     STATE_WAITING,   // waiting for a frame
     STATE_READING,   // the task works on the frame
     STATE_DONE,      // the result waits for the main loop
+    STATE_DUMPING,   // the main loop logs the frame and the window
   };
 
   static void reading_task(void *param);
@@ -85,6 +91,11 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   bool read_frame_();
   /// On the main loop: publish what the task read.
   void publish_();
+#ifdef USE_METER_WINDOW_READER_DUMP
+  void start_dump_();
+  /// Logs the next piece. Returns false after the last one.
+  bool dump_piece_();
+#endif
   void publish_value_(const tflite_meter_window::WindowReading &reading);
 
   tflite_micro_runtime::TFLiteMicroHelper *runtime_;
@@ -122,6 +133,11 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   bool sure_{false};
 
   bool skip_frame_{false};
+#ifdef USE_METER_WINDOW_READER_DUMP
+  bool dump_requested_{false};
+  bool dump_frame_{false};  // this reading is to be dumped, so its frame is kept; set before STATE_READING
+  size_t dump_offset_{0};   // in the frame, followed by the window
+#endif
   std::atomic<uint8_t> state_{STATE_IDLE};
 };
 

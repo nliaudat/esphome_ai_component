@@ -69,6 +69,7 @@ CONF_JPEG_DECODER_ID = "jpeg_decoder_id"
 CONF_READER_ID = "reader_id"
 CONF_READING = "reading"
 CONF_VALIDATOR = "validator"
+CONF_WINDOW_DUMP = "window_dump"
 
 meter_window_reader_ns = cg.esphome_ns.namespace("meter_window_reader")
 MeterWindowReader = meter_window_reader_ns.class_(
@@ -117,6 +118,8 @@ CONFIG_SCHEMA = cv.All(
             ),
             # Gets the frame of each reading whose confidence is below the threshold.
             cv.Optional(CONF_DATA_COLLECTOR): cv.use_id(data_collector.DataCollector),
+            # Adds request_dump(), which logs a reading's frame and window.
+            cv.Optional(CONF_WINDOW_DUMP, default=False): cv.boolean,
         }
     ),
     cv.only_on_esp32,
@@ -221,3 +224,5 @@ async def to_code(config: ConfigType) -> None:
         cg.add_define("USE_METER_WINDOW_READER_DATA_COLLECTOR")
         collector = await cg.get_variable(config[CONF_DATA_COLLECTOR])
         cg.add(var.set_data_collector(collector))
+    if config[CONF_WINDOW_DUMP]:
+        cg.add_define("USE_METER_WINDOW_READER_DUMP")

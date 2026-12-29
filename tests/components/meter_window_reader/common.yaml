@@ -51,6 +51,11 @@ globals:
     type: std::string
     initial_value: '"[[100,200,500,260]]"'
 
+interval:
+  - interval: 1h
+    then:
+      - lambda: id(test_reader).request_dump();
+
 meter_window_reader:
   - id: test_model
     reader_id: test_reader
@@ -66,6 +71,7 @@ meter_window_reader:
     validator: test_validator
     flash_light_controller: test_flash_controller
     data_collector: test_collector
+    window_dump: true
     value:
       name: "Test Value"
     confidence:

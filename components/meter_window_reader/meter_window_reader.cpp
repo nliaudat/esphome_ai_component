@@ -2,6 +2,7 @@
 
 #ifdef USE_TFLITE_MICRO_HELPER
 
+#include <algorithm>
 #include <cinttypes>
 #include <cstdlib>
 
@@ -21,6 +22,10 @@ static constexpr uint32_t FRAME_TIMEOUT_MS = 15000;
 static constexpr uint32_t FRAME_TIMEOUT_ID = 1;
 // The longest reading that always fits an int, which the validator works with.
 static constexpr size_t MAX_INT_DIGITS = 9;
+#ifdef USE_METER_WINDOW_READER_DUMP
+// Bytes per log line; a multiple of 3, so that no base64 line but the last needs padding.
+static constexpr size_t DUMP_PIECE = 240;
+#endif
 
 void MeterWindowReader::setup() {
   const size_t row_size = static_cast<size_t>(this->window_width_) * 3;
@@ -102,6 +107,9 @@ void MeterWindowReader::on_camera_image(const std::shared_ptr<camera::CameraImag
   }
   this->cancel_timeout(FRAME_TIMEOUT_ID);
   this->frame_ = image;
+#ifdef USE_METER_WINDOW_READER_DUMP
+  this->dump_frame_ = this->dump_requested_;
+#endif
   this->state_.store(STATE_READING, std::memory_order_release);
   xTaskNotifyGive(this->task_.get_handle());
 }
@@ -124,14 +132,17 @@ bool MeterWindowReader::read_frame_() {
   camera::CameraImageSpec spec{};
   const camera::DecoderError error =
       this->frame_decoder_->decode(this->frame_->get_data_buffer(), this->frame_->get_data_length(), &spec);
+  // The decoder copied the frame, so the camera gets its buffer back before the model runs. When the collector or a
+  // dump may want the frame, the main loop releases it.
+  bool keep_frame = false;
 #ifdef USE_METER_WINDOW_READER_DATA_COLLECTOR
-  // The collector may want the frame, so the main loop releases it.
-  if (this->collector_ == nullptr)
-    this->frame_.reset();
-#else
-  // The decoder copied the frame, so the camera gets its buffer back before the model runs.
-  this->frame_.reset();
+  keep_frame = this->collector_ != nullptr;
 #endif
+#ifdef USE_METER_WINDOW_READER_DUMP
+  keep_frame = keep_frame || this->dump_frame_;
+#endif
+  if (!keep_frame)
+    this->frame_.reset();
   if (error != camera::DECODER_ERROR_SUCCESS) {
     ESP_LOGW(TAG, "Frame decode failed: %s", camera::to_string(error));
     return false;
@@ -165,9 +176,19 @@ bool MeterWindowReader::read_frame_() {
 }
 
 void MeterWindowReader::loop() {
-  if (this->state_.load(std::memory_order_acquire) == STATE_DONE) {
-    if (this->succeeded_)
+  const uint8_t state = this->state_.load(std::memory_order_acquire);
+  if (state == STATE_DONE || state == STATE_DUMPING) {
+    if (state == STATE_DONE && this->succeeded_)
       this->publish_();
+#ifdef USE_METER_WINDOW_READER_DUMP
+    if (state == STATE_DONE && this->succeeded_ && this->dump_frame_) {
+      this->start_dump_();
+      return;
+    }
+    // One line per loop, so that the log can keep up.
+    if (state == STATE_DUMPING && this->dump_piece_())
+      return;
+#endif
     this->frame_.reset();
     this->state_.store(STATE_IDLE, std::memory_order_relaxed);
   }
@@ -189,6 +210,45 @@ void MeterWindowReader::publish_() {
 #endif
   this->publish_value_(reading);
 }
+
+#ifdef USE_METER_WINDOW_READER_DUMP
+void MeterWindowReader::start_dump_() {
+  this->dump_requested_ = false;
+  this->dump_offset_ = 0;
+  this->state_.store(STATE_DUMPING, std::memory_order_relaxed);
+  ESP_LOGI(TAG, "Dump start: frame %zu bytes, window %dx%d, zone %d,%d,%d,%d, rotation %.3f, read '%s' %.4f",
+           this->frame_->get_data_length(), this->window_width_, this->window_height_, this->zone_.x1, this->zone_.y1,
+           this->zone_.x2, this->zone_.y2, this->rotation_, this->reading_.digits, this->reading_.confidence);
+}
+
+bool MeterWindowReader::dump_piece_() {
+  static const char *const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const size_t frame_size = this->frame_->get_data_length();
+  const size_t window_size = static_cast<size_t>(this->window_width_) * this->window_height_ * 3;
+  const bool in_frame = this->dump_offset_ < frame_size;
+  const size_t offset = in_frame ? this->dump_offset_ : this->dump_offset_ - frame_size;
+  const size_t size = in_frame ? frame_size : window_size;
+  if (offset >= size) {
+    ESP_LOGI(TAG, "Dump end");
+    return false;
+  }
+  const uint8_t *data = (in_frame ? this->frame_->get_data_buffer() : this->window_) + offset;
+  const size_t count = std::min(DUMP_PIECE, size - offset);
+  char text[DUMP_PIECE / 3 * 4 + 1];
+  size_t length = 0;
+  for (size_t i = 0; i < count; i += 3) {
+    const uint32_t bits = data[i] << 16 | (i + 1 < count ? data[i + 1] << 8 : 0) | (i + 2 < count ? data[i + 2] : 0);
+    text[length++] = BASE64[bits >> 18 & 63];
+    text[length++] = BASE64[bits >> 12 & 63];
+    text[length++] = i + 1 < count ? BASE64[bits >> 6 & 63] : '=';
+    text[length++] = i + 2 < count ? BASE64[bits & 63] : '=';
+  }
+  text[length] = '\0';
+  ESP_LOGI(TAG, "Dump %s %zu %s", in_frame ? "frame" : "window", offset, text);
+  this->dump_offset_ += count;
+  return true;
+}
+#endif
 
 void MeterWindowReader::publish_value_(const tflite_meter_window::WindowReading &reading) {
   if (reading.count == 0) {

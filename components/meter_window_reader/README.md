@@ -2,9 +2,8 @@
 
 > [!WARNING]
 > **ALPHA STAGE SOFTWARE**
-> The model has been checked on an ESP32-S3 with stored pictures. This component, which
-> feeds it from the camera, has not run on a board yet. Compare its readings with the
-> meter before you rely on them.
+> This component has run on two ESP32-S3 boards, one of them on a real water meter, but only
+> for a short time. Compare its readings with the meter before you rely on them.
 
 `meter_window_reader` reads a mechanical counter from `esp32_camera` frames. The model sees
 the whole counter at once, so you set **one crop zone around all the wheels**, not one per
@@ -81,6 +80,7 @@ A complete example is
 | `validator` | A [`value_validator`](../value_validator/README.md) that checks each value. |
 | `flash_light_controller` | A [`flash_light_controller`](../flash_light_controller/README.md) that lights the frame. |
 | `data_collector` | A [`data_collector`](../data_collector/README.md) that gets the frame of each reading below `confidence_threshold`. |
+| `window_dump` | Adds `request_dump()`, see [Compare the window with the PC](#compare-the-window-with-the-pc). Default `false`. |
 | `tensor_arena_size`, `compressed`, `debug` | As for the other TFLite components. |
 
 `id` is the model and `reader_id` the reader itself.
@@ -177,6 +177,29 @@ meternet.
 | `The model is not loaded` | See the log of the boot. Usually `tensor_arena_size` is too small or there is no PSRAM. |
 
 If the confidence is low, first check that the zone is tight and level and holds every wheel.
+
+## Compare the window with the PC
+
+This shows whether the board cuts the counter out as the training of the model did. Set
+`window_dump: true` on the reader and add an action that asks for a dump:
+
+```yaml
+api:
+  actions:
+    - action: dump_window
+      then:
+        - lambda: id(my_reader).request_dump();
+```
+
+After the action, the next reading writes its camera frame and its window to the log, in a few
+hundred lines. The camera cannot reuse that frame until the dump ends. Save the log, then:
+
+```bash
+python tools/compare_meter_window.py board.log --save windows.png
+```
+
+It cuts the logged frame on the PC, gives the difference in grey levels, and reads both windows if
+`ai-edge-litert` is installed. It needs numpy and Pillow.
 
 ## Test
 
