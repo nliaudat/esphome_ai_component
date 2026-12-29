@@ -83,17 +83,17 @@ interval:
             return lowest / 256.0f;
           };
 
-          auto &reader = id(${id_prefix}_reader);
-          if (!reader.is_model_loaded()) {
+          auto *reader = id(${id_prefix}_reader);
+          if (!reader->is_model_loaded()) {
             ESP_LOGE(TAG, "FAIL: the model is not loaded, see the log of the boot");
             return;
           }
 
           const auto &vector = meter_window::VECTORS[id(${id_prefix}_next)];
           const uint32_t start = micros();
-          const bool ran = reader.run(vector.window, sizeof(vector.window));
+          const bool ran = reader->run(vector.window, sizeof(vector.window));
           const uint32_t time_ms = (micros() - start) / 1000;
-          const TfLiteTensor *output = reader.output_tensor();
+          const TfLiteTensor *output = reader->output_tensor();
 
           bool same_digits = false;
           if (!ran || output == nullptr || output->bytes != sizeof(vector.output)) {
@@ -125,7 +125,7 @@ interval:
                    pass ? "PASS" : "FAIL", id(${id_prefix}_wrong), meter_window::VECTOR_COUNT,
                    id(${id_prefix}_slowest_ms));
           ESP_LOGI(TAG, "Arena %zu bytes used of %zu, model %zu bytes, free PSRAM %zu (largest block %zu), free RAM %zu",
-                   reader.get_arena_used_bytes(), reader.get_tensor_arena_size_actual(), reader.get_model_size_bytes(),
+                   reader->get_arena_used_bytes(), reader->get_tensor_arena_size_actual(), reader->get_model_size_bytes(),
                    heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
                    heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
           id(${id_prefix}_next) = 0;
