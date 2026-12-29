@@ -2,8 +2,8 @@
 
 > [!WARNING]
 > **ALPHA STAGE SOFTWARE**
-> This component has run on a Freenove ESP32-S3 N8R8, with two stored photos in place of camera
-> frames. It has not yet found a real counter through a camera.
+> This component has found one real counter, on an AI-On-The-Edge-Cam ESP32-S3, and the
+> counters of two stored photos on a Freenove ESP32-S3 N8R8. Check its result on your meter.
 
 `meter_window_finder` sets up a [`meter_window_reader`](../meter_window_reader/README.md) by
 itself: it finds the counter in the whole camera frame, so you measure no crop zone, no
