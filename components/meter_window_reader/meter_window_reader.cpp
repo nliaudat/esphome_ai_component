@@ -14,7 +14,9 @@ ESPHOME_LOG_TAG(TAG, "meter_window_reader");
 
 // JPEG decoding and the model's kernels both use a few KB of stack.
 static constexpr uint32_t TASK_STACK_SIZE = 8192;
-static constexpr UBaseType_t TASK_PRIORITY = 2;
+// The main loop runs on core 1 at priority 1. A higher priority or no fixed core would let a reading stop it.
+static constexpr UBaseType_t TASK_PRIORITY = 1;
+static constexpr BaseType_t TASK_CORE = 0;
 static constexpr uint32_t FRAME_TIMEOUT_MS = 15000;
 static constexpr uint32_t FRAME_TIMEOUT_ID = 1;
 // The longest reading that always fits an int, which the validator works with.
@@ -28,8 +30,8 @@ void MeterWindowReader::setup() {
     this->mark_failed(LOG_STR("Could not allocate the window"));
     return;
   }
-  if (!this->task_.create(MeterWindowReader::reading_task, "meter_window", TASK_STACK_SIZE, this, TASK_PRIORITY,
-                          false)) {
+  if (!this->task_.create(MeterWindowReader::reading_task, "meter_window", TASK_STACK_SIZE, this, TASK_PRIORITY, false,
+                          TASK_CORE)) {
     this->mark_failed(LOG_STR("Could not create the reading task"));
     return;
   }
