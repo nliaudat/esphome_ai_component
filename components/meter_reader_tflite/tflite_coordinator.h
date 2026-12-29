@@ -21,17 +21,38 @@
 namespace esphome {
 namespace meter_reader_tflite {
 
-// One build uses one runtime; both offer the same calls and types.
+// One build uses one runtime.
 #ifdef USE_METER_READER_ESPDL
-namespace model_rt = esphome::espdl_runtime;
-using ModelRuntime = model_rt::EspdlRuntime;
+using ModelRuntime = esphome::espdl_runtime::EspdlRuntime;
+
+// ESPHome's ESP-DL runtime has no tensor arena and describes only the image size.
+// These are the parts of the TFLite runtime's types the meter needs.
+enum class InputType : uint8_t { INPUT_TYPE_UNKNOWN, INPUT_TYPE_UINT8, INPUT_TYPE_INT8, INPUT_TYPE_FLOAT32 };
+
+/// The crops the meter has to produce: espdl_image takes an RGB888 frame whatever
+/// the model's channel count, and normalizes and quantizes it itself.
+struct ModelSpec {
+  int input_width{0};
+  int input_height{0};
+  int input_channels{0};
+  InputType input_type{InputType::INPUT_TYPE_UNKNOWN};
+};
+
+struct ArenaStats {
+  size_t total_size{0};
+  size_t used_bytes{0};
+  size_t wasted_bytes{0};
+  float efficiency{0.0f};
+};
 #else
-namespace model_rt = esphome::tflite_micro_runtime;
-using ModelRuntime = model_rt::TFLiteMicroHelper;
+using ModelRuntime = esphome::tflite_micro_runtime::TFLiteMicroHelper;
+using esphome::tflite_micro_runtime::ArenaStats;
+using esphome::tflite_micro_runtime::InputType;
+using esphome::tflite_micro_runtime::ModelSpec;
 #endif
 
 /**
- * @brief Domain-specific TFLite coordinator for image zone inference.
+ * @brief Domain-specific model coordinator for image zone inference.
  *
  * Holds a reference to a TFLiteMicroHelper instance (owned and configured by
  * the tflite_micro_runtime component's __init__.py, one instance per model).
@@ -59,24 +80,28 @@ class TFLiteCoordinator {
 
   // -- Enum mapping for esp32_camera_utils ---------------------------
   /// @brief Map the runtime's input type onto esp32_camera_utils::ImageProcessorInputType.
-  static int to_processor_input_type(model_rt::InputType input_type);
+  static int to_processor_input_type(InputType input_type);
   /// @brief ImageProcessorConfig::input_order for a model input.
   /// The runtime no longer describes channel order, so the caller states it.
   static std::string to_input_order_name(int input_channels);
 
   // -- Accessors (delegate to the referenced TFLiteMicroHelper) ------
-  int get_input_width() const {
-    const auto *t = this->tflite_;
-    return t ? t->get_input_width() : 0;
-  }
-  int get_input_height() const {
-    const auto *t = this->tflite_;
-    return t ? t->get_input_height() : 0;
-  }
-  int get_input_channels() const {
-    const auto *t = this->tflite_;
-    return t ? t->get_input_channels() : 0;
-  }
+  int get_input_width() const { return this->get_model_spec().input_width; }
+  int get_input_height() const { return this->get_model_spec().input_height; }
+  int get_input_channels() const { return this->get_model_spec().input_channels; }
+  /// @brief Input spec of the loaded model; all defaults when none is loaded. Main loop only.
+  ModelSpec get_model_spec() const;
+
+  // Memory figures. ESPHome's ESP-DL runtime reports none, so they are zero there.
+#ifdef USE_METER_READER_ESPDL
+  size_t get_tensor_arena_size() const { return 0; }
+  size_t get_tensor_arena_size_actual() const { return 0; }
+  size_t get_model_size_bytes() const { return 0; }
+  size_t get_arena_used_bytes() const { return 0; }
+  size_t get_arena_peak_bytes() const { return 0; }
+  ArenaStats get_arena_stats() const { return {}; }
+  void report_memory_status() {}
+#else
   size_t get_tensor_arena_size() const {
     const auto *t = this->tflite_;
     return t ? t->get_tensor_arena_size() : 0;
@@ -97,19 +122,16 @@ class TFLiteCoordinator {
     const auto *t = this->tflite_;
     return t ? t->get_arena_stats().used_bytes : 0;
   }
-  /// @brief Input spec of the loaded model; all defaults when none is loaded.
-  /// The runtime reports an empty spec to the main loop while the inference task
-  /// runs the model, so the last one read is returned then. Main loop only.
-  model_rt::ModelSpec get_model_spec() const;
-  model_rt::ArenaStats get_arena_stats() const {
+  ArenaStats get_arena_stats() const {
     const auto *t = this->tflite_;
-    return t ? t->get_arena_stats() : model_rt::ArenaStats{};
+    return t ? t->get_arena_stats() : ArenaStats{};
   }
   void report_memory_status() {
     auto *t = this->tflite_;
     if (t)
       t->report_memory_status();
   }
+#endif
 #ifdef USE_TFLITE_MODEL_DEBUG
   void debug_test_parameters(const std::vector<std::vector<uint8_t>> &zone_data);
 #endif
@@ -121,11 +143,11 @@ class TFLiteCoordinator {
  private:
   bool process_model_result(const ProcessResult &result, float *value, float *confidence);
 
-  // Pointer to the externally-owned TFLiteMicroHelper (owned by tflite_micro_runtime)
+  // Externally owned runtime (tflite_micro_runtime or espdl_image)
   ModelRuntime *tflite_{nullptr};
   mutable std::mutex model_mutex_;
   // Read without model_mutex_, which the inference task holds while it runs.
-  mutable model_rt::ModelSpec model_spec_{};
+  mutable ModelSpec model_spec_{};
 };
 
 }  // namespace meter_reader_tflite

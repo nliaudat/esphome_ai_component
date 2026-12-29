@@ -23,7 +23,7 @@ api:
 ota:
   - platform: esphome
 
-external_components: !include tflite_external_components.yaml
+external_components: !include tflite_internal_components.yaml
 
 time:
   - platform: homeassistant

@@ -9,7 +9,7 @@
     # components: [legacy_meter_reader_tflite]
 
 # The upstream gauge reader and its dependencies are added under `packages:`.
-external_components: !include tflite_external_components.yaml
+external_components: !include tflite_internal_components.yaml
 
 ############## General configuration
 

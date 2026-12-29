@@ -1,6 +1,6 @@
 # ESP-DL and TFLite Micro performance
 
-The v43 digit model run with [`espdl_runtime`](README.md) and with
+The v43 digit model run with [ESP-DL](README.md) and with
 [`tflite_micro_runtime`](../meter_reader_tflite), on the same ESP32-S3 camera.
 
 **Result:** on this board TFLite Micro is as good or better. Its inference is about 9 ms
@@ -8,7 +8,8 @@ faster for 8 digits and it needs far less memory. Both read the meter the same w
 
 ## Test setup
 
-Measured on 2026-12-26.
+Measured on 2026-12-26 with this repository's first `espdl_runtime`, before it was replaced by the
+copy of ESPHome's. The copy has not been measured.
 
 | | |
 |---|---|
@@ -74,10 +75,10 @@ kind of chip. See the [README](README.md#one-file-per-chip).
 ## Reproduce
 
 Flash the same configuration twice, once with a `tflite_micro_runtime` entry and once
-with an `espdl_runtime` entry under the same `id`, then compare these log lines:
+with an `espdl_image` entry under the same `id`, then compare these log lines:
 
 - `Async inference finished in ... ms`
 - `Preprocessing took ... ms`
 - `'Inference Time' >> ... ms`
-- `debug_coordinator` (`Model Size`, `Arena Peak Usage`), with `debug: true`
+- `debug_coordinator` (`Model Size`, `Arena Peak Usage`), with `debug: true` (TFLite only)
 - `RAM:` and `Flash:` at the end of the build

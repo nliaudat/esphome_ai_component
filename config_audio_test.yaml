@@ -34,7 +34,7 @@ substitutions:
 logger:
 
 # The runtime and its sub-components; tflite_audio is added under `packages:`.
-external_components: !include tflite_external_components.yaml
+external_components: !include tflite_internal_components.yaml
 
 # The settings are those of the model's official manifest (okay_nabu.json).
 tflite_audio:

@@ -3,7 +3,7 @@
 # After OTA update, the EN (reset) button must be pressed to run firmware
 
 
-external_components: !include tflite_external_components.yaml
+external_components: !include tflite_internal_components.yaml
 
 ############## General configuration
 
@@ -86,7 +86,7 @@ tflite_micro_runtime:
   compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
 
-# espdl_runtime:
+# espdl_image:
   # - id: ${id_prefix}_espdl
     # model: "models/digit_recognizer_v43_esp32.espdl"
 

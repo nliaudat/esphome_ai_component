@@ -29,7 +29,7 @@ substitutions:
 
 logger:
 
-external_components: !include tflite_external_components.yaml
+external_components: !include tflite_internal_components.yaml
 
 tflite_camera:
   - id: ${id_prefix}_vww
