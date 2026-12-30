@@ -35,7 +35,8 @@ CameraImage::CameraImage(camera::Camera *camera, int width, int height, runtime_
 }
 
 void CameraImage::setup() {
-  this->camera_->add_image_callback(bind_method<&CameraImage::on_camera_image_>(this));
+  this->camera_->add_image_callback(
+      [this](const std::shared_ptr<camera::CameraImage> &image) { this->on_camera_image_(image); });
 
 #ifdef USE_CAMERA_IMAGE_TRANSFORM
   // A crop only copies rows in place, so only a rotation needs scratch memory.
