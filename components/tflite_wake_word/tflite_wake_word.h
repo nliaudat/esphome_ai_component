@@ -6,23 +6,23 @@
 #if defined(USE_TFLITE_MICRO_HELPER) && defined(ESP_PLATFORM)
 
 #include "esphome/components/tflite_audio/tflite_audio.h"
+#include "esphome/components/tflite_audio_engine/audio_engine.h"
 
-#include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/preferences.h"
+#include "esphome/core/string_ref.h"
 
 #include <string>
 #include <utility>
 #include <vector>
 
-/// Wake word detection with micro_wake_word's YAML and model manifests, on tflite_audio and the shared runtime.
 namespace esphome::tflite_wake_word {
 
 /// A detection, for C++ callbacks. The string pointers are only valid during the call.
 struct DetectionEvent {
-  const std::string *wake_word;
-  const std::string *id;
+  const StringRef *wake_word;
+  const StringRef *id;
   uint8_t max_probability;
   uint8_t average_probability;
   uint8_t probability_cutoff;
@@ -31,20 +31,18 @@ struct DetectionEvent {
 /// One wake word, on top of the detector that runs its model.
 class WakeWordModel {
  public:
-  /// @param default_enabled The enabled state on first boot; later boots restore the saved state.
-  /// @param internal_only Left out of get_wake_words(); its enabled state is not saved.
-  WakeWordModel(const std::string &id, tflite_audio::TFLiteAudio *detector, const std::string &wake_word,
-                bool default_enabled, bool internal_only);
+  /// id and wake_word are referenced, not copied. internal_only models are unlisted and not saved.
+  WakeWordModel(const char *id, tflite_audio::TFLiteAudio *detector, const char *wake_word, bool default_enabled,
+                bool internal_only);
 
-  const std::string &get_id() const { return this->id_; }
-  const std::string &get_wake_word() const { return this->wake_word_; }
+  const StringRef &get_id() const { return this->id_; }
+  const StringRef &get_wake_word() const { return this->wake_word_; }
 
   void add_trained_language(const std::string &language) { this->trained_languages_.push_back(language); }
   const std::vector<std::string> &get_trained_languages() const { return this->trained_languages_; }
 
-  /// Enable the model and save the state to flash. It listens while detection runs.
+  /// Both save the state to flash.
   void enable();
-  /// Disable the model and save the state to flash.
   void disable();
   bool is_enabled() const { return this->enabled_; }
 
@@ -61,8 +59,8 @@ class WakeWordModel {
   friend class TFLiteWakeWord;
 
   tflite_audio::TFLiteAudio *detector_;
-  std::string id_;
-  std::string wake_word_;
+  StringRef id_;
+  StringRef wake_word_;
   std::vector<std::string> trained_languages_;
   ESPPreferenceObject pref_;
   uint8_t default_probability_cutoff_;
@@ -86,9 +84,10 @@ class TFLiteWakeWord final : public Component {
 
   void set_stop_after_detection(bool stop_after_detection) { this->stop_after_detection_ = stop_after_detection; }
 
-  Trigger<std::string> *get_wake_word_detected_trigger() { return &this->wake_word_detected_trigger_; }
+  void set_on_wake_word_detected(void (*callback)(const StringRef &)) { this->on_wake_word_detected_ = callback; }
 
-  /// Code generation calls this once, before adding the models.
+  void set_engine(tflite_audio_engine::AudioEngine *engine) { this->engine_ = engine; }
+  /// Call once, before adding the models.
   void init_wake_word_models(size_t count) { this->wake_word_models_.init(count); }
   /// The event's string pointers are only valid during the call.
   template<typename F> void add_on_wake_word_detected_callback(F &&callback) {
@@ -111,18 +110,17 @@ class TFLiteWakeWord final : public Component {
   std::vector<WakeWordModel *> get_wake_words();
 
  protected:
-  /// Start or stop each detector to match start()/stop() and the enabled models.
   void sync_detectors_();
   void on_detection_(WakeWordModel *model, uint8_t average, uint8_t maximum);
 
-  Trigger<std::string> wake_word_detected_trigger_;
+  void (*on_wake_word_detected_)(const StringRef &){nullptr};
   CallbackManager<void(const DetectionEvent &)> wake_word_detected_callback_;
   FixedVector<WakeWordModel *> wake_word_models_;
   tflite_audio::TFLiteAudio *vad_model_{nullptr};
+  tflite_audio_engine::AudioEngine *engine_{nullptr};
   bool vad_enabled_{true};
   bool vad_listening_{false};
 
-  // The last start() or stop() request
   bool want_running_{false};
   bool stop_after_detection_{true};
 };
