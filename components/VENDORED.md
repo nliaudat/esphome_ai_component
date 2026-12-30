@@ -61,6 +61,7 @@ copied on 2026-12-10 and updated on 2026-12-29. The copies build on ESPHome **20
   (`memcpy_P` on ESP8266) instead of calling `progmem_load()`. That helper comes from
   [esphome#23899](https://github.com/esphome/esphome/pull/23899), which is not in 2026.12.
 - `gauge_needle_detector/hough_transform.cpp`: a magnitude of 255 and more skips the square root.
+- `tflite_http_runtime`: `README.md` is added.
 - `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
   `__init__.py`, and the output kind is logged without `LOG_STR_LITERAL`. `README.md` is added.
 - `tflite_audio_engine/__init__.py`: `RING_BUFFER_DURATION_SCHEMA` keeps `cv.All` with `cv.Range`, as

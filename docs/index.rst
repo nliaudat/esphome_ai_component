@@ -56,6 +56,9 @@ seven-segment configurations use ``analog_gauge_reader``
 component and the migration path. :doc:`tflite_wake_word` runs wake word models with
 ``micro_wake_word``'s YAML on ``tflite_audio`` and the shared runtime.
 
+A model that should not be stored in the firmware can be downloaded only while it runs, with
+``tflite_http_runtime`` (see ``components/tflite_http_runtime/README.md``).
+
 License
 -------
 
