@@ -4,7 +4,9 @@ Runs a model that is not stored in the firmware. On each run the device download
 HTTP(S) into PSRAM, runs it, and frees the model and its tensor arena again. Use it for a
 model that is needed only now and then, or that does not fit in the flash.
 
-Submitted to ESPHome as [esphome#24957](https://github.com/esphome/esphome/pull/24957).
+Submitted to ESPHome as [esphome#24957](https://github.com/esphome/esphome/pull/24957). The full
+documentation, with a component that uses `ModelListener` and a water meter read from
+automations, is in [esphome.io#8628](https://github.com/esphome/esphome.io/pull/8628).
 
 ## Requirements
 
