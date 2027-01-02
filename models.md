@@ -12,6 +12,8 @@ Every model takes one digit as a 20×32 (width × height) RGB image and returns 
 | ESP32 | Shortest inference | **v40** |
 | ESP32-S3 | Highest accuracy | **v43** |
 
+To read the whole counter with one crop zone instead of one per digit, on an ESP32-S3 with PSRAM, see [`meter_window_reader`](components/meter_window_reader/README.md) (alpha). It uses another model, which is not in the table below.
+
 ## Accuracy, size and speed
 
 | Model | Test accuracy % | File KB | ESP32 ms | ESP32-S3 ms |

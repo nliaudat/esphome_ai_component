@@ -57,7 +57,11 @@ The repository allows you to use specific components based on your needs:
 | **`tflite_model_source`** / **`tflite_model_io`** / **`tflite_op_processor`** / **`tflite_memory_handler`** / **`tflite_output_processor`** | Auto-loaded building blocks of the runtime (source resolution, model file reading, operator registration/ESP-NN kernels, arena sizing, output decoding). |
 | **`tflite_micro_helper`** (removed) | Legacy monolithic loader/runtime, deleted in v2.x. Image models now use `tflite_micro_runtime`; wake words use `tflite_wake_word`. Kept as [documentation](./docs/tflite_micro_helper.rst) only. |
 | **[tflite_wake_word](./components/tflite_wake_word)** | Wake word detection with `micro_wake_word`'s YAML and model manifests on `tflite_audio` and `tflite_micro_runtime`, including the voice activity model and the multi-class and non-streaming models of #23387. ESPHome's `micro_wake_word` needs esp-tflite-micro 1.4.1 and does not build next to the runtime. Starts `voice_assistant` from an automation. See [docs](./docs/tflite_wake_word.rst). |
+| **[tflite_http_runtime](./components/tflite_http_runtime)** | Runs a model that is not in the firmware: downloads it into PSRAM over HTTP(S), runs it and frees it ([sample](./config_sample_http_model.yaml)). |
 | **[tflite_forecast](./components/tflite_forecast)** | Forecasts a floor heated room's temperature 1 to 48 hours ahead from 48 hours of history, with the [tiny-thermal-model](https://github.com/nliaudat/tiny-thermal-model) forecast model. Predicts only, controls nothing. |
+| **[meter_window_finder](./components/meter_window_finder)** | Finds the counter in the whole camera frame and sets the camera window, crop zone and rotation of `meter_window_reader`. Its models are downloaded only for a search (alpha, [guide](./wiki/Whole%20Counter%20Reader.md), [sample](./config_sample_meter_window_finder.yaml)). |
+| **[meter_window_reader](./components/meter_window_reader)** | Reads a whole mechanical counter from camera frames with `tflite_meter_window`: one crop zone around all the wheels, any rotation, with `value_validator`, `flash_light_controller` and `data_collector` support ([sample](./config_sample_meter_window_reader.yaml)). |
+| **[tflite_meter_window](./components/tflite_meter_window)** | Reads a whole mechanical counter in one inference, from a 48 x 320 window: digits, confidence, and whether the reading needs a check. For the [meternet](https://github.com/nliaudat/meternet) reader ([sample](./config_sample_meter_window.yaml)). |
 | **[flash_light_controller](./components/flash_light_controller)** | Manages flash light timing for optimal image capture conditions. |
 | **[data_collector](./components/data_collector)** | **Active Learning** tool. Automatically collects "hard" images (low confidence) and uploads them to a server for training set improvement. |
 | **[camera](./components/camera)** | Copy of the `camera` component with the additions of the camera PRs ([#22766](https://github.com/esphome/esphome/pull/22766), [#22767](https://github.com/esphome/esphome/pull/22767)). See [camera_layer_next](./docs/camera_layer_next.rst). |
@@ -65,6 +69,8 @@ The repository allows you to use specific components based on your needs:
 ### ESPHome Components (upstream pull requests)
 
 These components are submitted to [ESPHome](https://github.com/esphome/esphome). Until their pull requests are merged, this repository ships a copy of each one in [`components/`](./components), taken from the pull request head listed in [components/VENDORED.md](./components/VENDORED.md), so they load from the same `source` as the project components (see [Installation](#1-installation)). Where two pull requests are listed, the second builds on the first. The components marked *not included* are not copied; load them with `source: github://pr#<number>` if you need them.
+
+To update the copies from their pull requests, run `python tools/sync_esphome.py --test` (`--check` only lists the ones that moved). See [components/VENDORED.md](./components/VENDORED.md#updating-the-copies).
 
 #### Camera
 
@@ -91,7 +97,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome).
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | Operator table and resolver |
 | `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | PSRAM-aware tensor arena allocator |
 | `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | Output post-processing |
-| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286) | Model loader and CRC32 verification |
+| `tflite_model_loader` | [#21286](https://github.com/esphome/esphome/pull/21286), [#24956](https://github.com/esphome/esphome/pull/24956) | Model loader and CRC32 verification |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | Debug logging for models |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | Model file reader |
 | `tflite_invoke_lock` | [#23455](https://github.com/esphome/esphome/pull/23455) | Lock shared by every model invocation |
@@ -112,6 +118,7 @@ These components are submitted to [ESPHome](https://github.com/esphome/esphome).
 | `tflite_audio` | [#24318](https://github.com/esphome/esphome/pull/24318) | Wake word detection with streaming and windowed models |
 | `tflite_wake_word` | [#24144](https://github.com/esphome/esphome/pull/24144) | `micro_wake_word` drop-in on `tflite_audio` |
 | `tflite_forecast` | [#24276](https://github.com/esphome/esphome/pull/24276) | Room temperature forecast |
+| `tflite_http_runtime` | [#24957](https://github.com/esphome/esphome/pull/24957) | Downloads a model into PSRAM only while it runs ([sample](./config_sample_http_model.yaml)) |
 | `tflite_camera` | [#23211](https://github.com/esphome/esphome/pull/23211) | Runs an image model on camera frames |
 | `tflite_waveform` | [#23383](https://github.com/esphome/esphome/pull/23383) | Waveform models |
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | Greedy CTC decoding |
@@ -295,6 +302,34 @@ meter_reader_tflite:
 
 > [!NOTE]
 > **Rotation behavior**: The `rotation` option of `meter_reader_tflite` only affects the AI processing. The internal webserver and Home Assistant live view will likely remain unrotated (sideways) as the camera hardware only supports 180° flips. This is normal behavior.
+
+#### Option E: Whole-Counter Reader (TFLite, Alpha)
+
+Reads all the wheels at once. It needs an ESP32-S3 with PSRAM, and has run on one real water meter so far.
+
+**With automatic setup**, the board finds the counter in the picture by itself, so you measure no crop zone. Follow the [guide](./wiki/Whole%20Counter%20Reader.md), with [config_sample_meter_window_finder.yaml](./config_sample_meter_window_finder.yaml).
+
+**By hand**, with one crop zone around the whole counter instead of one per digit:
+
+```yaml
+globals:
+  - id: my_crop_zones
+    type: std::string
+    initial_value: '"[[120,200,520,260]]"'   # around all the wheels, no margin
+
+meter_window_reader:
+  - id: my_model
+    reader_id: my_reader
+    model: samples/models/meternet_reader_uint8.tflite
+    tensor_arena_size: 1400KB
+    camera_id: my_camera
+    crop_zones_global: my_crop_zones
+    update_interval: 60s
+    value:
+      name: "Meter reading"
+```
+
+Setting the zone, options and accuracy: [meter_window_reader](./components/meter_window_reader/README.md).
 
 ### 3. Runtime Configuration (Home Assistant)
 

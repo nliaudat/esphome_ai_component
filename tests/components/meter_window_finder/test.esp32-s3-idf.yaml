@@ -1,0 +1,28 @@
+# ESPHome build test: meter_window_finder on ESP32-S3 (ESP-IDF)
+substitutions:
+  external_clock_pin: GPIO15
+  i2c_sda_pin: GPIO4
+  i2c_scl_pin: GPIO5
+  data_pins: [GPIO11, GPIO9, GPIO8, GPIO10, GPIO12, GPIO18, GPIO17, GPIO16]
+  vsync_pin: GPIO6
+  href_pin: GPIO7
+  pixel_clock_pin: GPIO13
+  flash_pin: GPIO2
+  compressed: "false"
+
+esphome:
+  name: test-window-finder-esp32s3
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+
+logger:
+  level: DEBUG
+
+<<: !include common.yaml

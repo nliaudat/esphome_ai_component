@@ -19,8 +19,11 @@
     - flash_light_controller
     - legacy_meter_reader_tflite
     - meter_reader_tflite
+    - meter_window_finder
+    - meter_window_reader
     - ssocr_reader_legacy
     - ssocr_reader_runner
+    - tflite_meter_window
     - value_validator
 
 # One entry per pull request of VENDORED.md.
@@ -36,7 +39,7 @@
 - source: github://pr#21285
   components: [tflite_output_processor]
   refresh: always
-- source: github://pr#21286
+- source: github://pr#24956
   components: [tflite_model_loader]
   refresh: always
 - source: github://pr#21287
@@ -119,4 +122,7 @@
   refresh: always
 - source: github://pr#24799
   components: [const]
+  refresh: always
+- source: github://pr#24957
+  components: [tflite_http_runtime]
   refresh: always

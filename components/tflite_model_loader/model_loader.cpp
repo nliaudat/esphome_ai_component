@@ -30,7 +30,7 @@ void ModelLoader::unload() {
   }
 }
 
-bool ModelLoader::load_model(const uint8_t *model_data, size_t model_size, const ModelConfig &config) {
+bool ModelLoader::load_model(const uint8_t *model_data, size_t model_size, ModelConfig config) {
   // Use the configured arena size, or fall back to the default
   if (this->tensor_arena_size_requested_ == 0) {
     this->tensor_arena_size_requested_ = DEFAULT_TENSOR_ARENA_SIZE;
@@ -56,7 +56,7 @@ bool ModelLoader::load_model(const uint8_t *model_data, size_t model_size, const
 }
 
 bool ModelLoader::load_model_with_arena(const uint8_t *model_data, size_t model_size, uint8_t *tensor_arena,
-                                        size_t tensor_arena_size, const ModelConfig &config,
+                                        size_t tensor_arena_size, ModelConfig config,
                                         tflite::MicroResourceVariables *mrv) {
   // Reset the owned arena if caller passes a different buffer. This prevents
   // memory leaks on S2/S3 without PSRAM when switching from load_model() to
@@ -143,7 +143,10 @@ bool ModelLoader::load_with_arena_(const uint8_t *model_data, size_t model_size,
   // GetBuiltinCode() is used because builtin_code() still reports PLACEHOLDER for models
   // converted with the newer schema.
   tflite_op_processor::RequiredOps required_ops;
-  required_ops.init(operator_codes->size());
+  if (!required_ops.try_init(operator_codes->size())) {
+    ESP_LOGE(TAG, "Failed to allocate the operator list");
+    return false;
+  }
   bool has_delegate = false;
   for (uint32_t i = 0; i < operator_codes->size(); i++) {
     const auto *op_code = operator_codes->Get(i);
@@ -172,21 +175,25 @@ bool ModelLoader::load_with_arena_(const uint8_t *model_data, size_t model_size,
 
   ESP_LOGI(TAG, "Loading model (%zu bytes, arena %zu bytes)", model_size, tensor_arena_size);
 
-  // Reset and allocate fresh resolver for this load cycle
-  this->resolver_ = std::make_unique<tflite::MicroMutableOpResolver<TFLITE_MICRO_MAX_OPERATORS>>();
+  // Fresh for each load, in internal RAM when it fits
+  using Resolver = tflite::MicroMutableOpResolver<TFLITE_MICRO_MAX_OPERATORS>;
+  this->resolver_ = RAMAllocator<Resolver>(RAMAllocator<Resolver>::PREFER_INTERNAL).make_unique();
+  if (this->resolver_ == nullptr) {
+    ESP_LOGE(TAG, "Failed to allocate the operator resolver");
+    return false;
+  }
   if (!tflite_op_processor::OpResolverManager::register_ops<TFLITE_MICRO_MAX_OPERATORS>(*this->resolver_, required_ops,
                                                                                         TAG)) {
     ESP_LOGE(TAG, "Failed to register the model operators");
     return false;
   }
 
-  // Conditional interpreter construction: with MRV for streaming, without for standard
-  if (mrv != nullptr) {
-    this->interpreter_ =
-        std::make_unique<tflite::MicroInterpreter>(model, *this->resolver_, tensor_arena, tensor_arena_size, mrv);
-  } else {
-    this->interpreter_ =
-        std::make_unique<tflite::MicroInterpreter>(model, *this->resolver_, tensor_arena, tensor_arena_size);
+  // mrv is only set for streaming models
+  this->interpreter_ = RAMAllocator<tflite::MicroInterpreter>(RAMAllocator<tflite::MicroInterpreter>::PREFER_INTERNAL)
+                           .make_unique(model, *this->resolver_, tensor_arena, tensor_arena_size, mrv);
+  if (this->interpreter_ == nullptr) {
+    ESP_LOGE(TAG, "Failed to allocate the interpreter");
+    return false;
   }
 
   if (this->interpreter_->AllocateTensors() != kTfLiteOk) {

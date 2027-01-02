@@ -8,7 +8,7 @@ namespace esphome::tflite_wake_word {
 
 ESPHOME_LOG_TAG(TAG, "tflite_wake_word");
 
-WakeWordModel::WakeWordModel(const std::string &id, tflite_audio::TFLiteAudio *detector, const std::string &wake_word,
+WakeWordModel::WakeWordModel(const char *id, tflite_audio::TFLiteAudio *detector, const char *wake_word,
                              bool default_enabled, bool internal_only)
     : detector_(detector),
       id_(id),
@@ -89,17 +89,11 @@ void TFLiteWakeWord::stop() {
 }
 
 bool TFLiteWakeWord::is_running() const {
-  if (this->want_running_)
-    return true;
-  for (const WakeWordModel *model : this->wake_word_models_) {
-    if (model->get_detector()->is_running())
-      return true;
-  }
-  return this->vad_model_ != nullptr && this->vad_model_->is_running();
+  // After stop(), the engine's task still has to unload the models and release the microphone
+  return this->want_running_ || this->engine_->is_task_running();
 }
 
-// Enabling, disabling, start() and stop() only record what is wanted. The detectors follow here, on the main loop,
-// and the engine loads or unloads their models on its task. The loop runs only while detection is wanted.
+// Requests are only recorded elsewhere; the detectors follow here, on the main loop.
 void TFLiteWakeWord::loop() {
   this->sync_detectors_();
   // A failed detector stopped itself. All models need the VAD, so any failure ends this run until the next start().
@@ -154,7 +148,8 @@ void TFLiteWakeWord::on_detection_(WakeWordModel *model, uint8_t average, uint8_
   // Before the automation, so that it can start detection again.
   if (this->stop_after_detection_)
     this->stop();
-  this->wake_word_detected_trigger_.trigger(model->get_wake_word());
+  if (this->on_wake_word_detected_ != nullptr)
+    this->on_wake_word_detected_(model->get_wake_word());
 }
 
 WakeWordModel *TFLiteWakeWord::get_model_by_id(const std::string &model_id) {

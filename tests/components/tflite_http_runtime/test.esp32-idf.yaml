@@ -1,0 +1,16 @@
+# ESPHome build test: tflite_http_runtime on ESP32 (ESP-IDF)
+esphome:
+  name: test-http-runtime-esp32
+
+esp32:
+  board: esp32dev
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+
+logger:
+  level: DEBUG
+
+<<: !include common.yaml

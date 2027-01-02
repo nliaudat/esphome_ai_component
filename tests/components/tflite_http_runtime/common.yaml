@@ -1,0 +1,41 @@
+# ESPHome build test: tflite_http_runtime (common), with every option
+
+external_components:
+  - source:
+      type: local
+      path: ../../../components
+
+wifi:
+  ssid: "test"
+  password: "testtest"
+
+http_request:
+
+tflite_http_runtime:
+  - id: downloaded_model
+    url: https://example.com/model.tflite
+    file: ../../../samples/models/anomalynet_fp32.tflite
+    on_result:
+      - lambda: 'ESP_LOGD("test", "%zu outputs", id(downloaded_model).output_count());'
+  - id: second_model
+    url: https://github.com/user/repo/blob/main/model.tflite
+    file: ../../../samples/models/anomalynet_fp32.tflite
+    tensor_arena_size: 32KB
+
+button:
+  - platform: template
+    name: Run a downloaded model
+    on_press:
+      - tflite_http_runtime.run:
+          id: downloaded_model
+          data: |-
+            static uint8_t input[128];
+            return {input, sizeof(input)};
+          on_error:
+            - logger.log: failed
+      - logger.log: done
+      - tflite_http_runtime.run:
+          id: second_model
+          data: |-
+            static uint8_t input[128];
+            return {input, sizeof(input)};

@@ -1,0 +1,118 @@
+# Sample: go / no-go test of the meternet reader (48 x 320 window, 10 slots x 11 classes) on the ESP32-S3.
+#
+# No camera: windows stored in the firmware are run one by one and compared with TensorFlow Lite on the PC.
+# Read the result in the log (tag "meter_window"): one line per window, a summary after each round.
+# Pass: every window under 5 s, with the same digits as the PC.
+# An inference blocks the main loop; the board package sets the task watchdog to 30 s.
+#
+# The model and samples/meter_window/vectors.h go together. After a new export:
+#   python tools/meter_window_vectors.py D:/meternet/work/tflite_uint8/vectors
+
+substitutions:
+  name: sample-meter-window
+  friendly_name: "Sample Meter Window"
+  id_prefix: mwin
+
+  revision: "0.1"
+  esphome_min_version: "2026.12.0"
+
+  model_file: samples/models/meternet_reader_uint8.tflite
+  # "false" runs the weights from flash, "true" from a copy in PSRAM (620 KB): compare the times.
+  model_in_psram: "false"
+  max_time_ms: "5000"
+
+esphome:
+  includes:
+    - samples/meter_window/vectors.h
+
+external_components: !include tflite_internal_components.yaml
+
+ota:
+  - platform: esphome
+
+safe_mode:
+
+api:
+  reboot_timeout: 0s
+
+tflite_meter_window:
+  - id: ${id_prefix}_reader
+    decoder_id: ${id_prefix}_decoder
+    model: ${model_file}
+    compressed: ${model_in_psram}
+    # Where the search for the smallest arena starts; the log gives the size found.
+    tensor_arena_size: 1400KB
+    debug: true
+
+globals:
+  - id: ${id_prefix}_next
+    type: size_t
+    initial_value: "0"
+  - id: ${id_prefix}_wrong
+    type: int
+    initial_value: "0"
+  - id: ${id_prefix}_slowest_ms
+    type: uint32_t
+    initial_value: "0"
+
+interval:
+  - interval: 10s
+    startup_delay: 15s
+    then:
+      - lambda: |-
+          static const char *const TAG = "meter_window";
+          auto *reader = id(${id_prefix}_reader);
+          if (!reader->is_model_loaded()) {
+            ESP_LOGE(TAG, "FAIL: the model is not loaded, see the log of the boot");
+            return;
+          }
+
+          const auto &vector = meter_window::VECTORS[id(${id_prefix}_next)];
+          const uint32_t start = micros();
+          const bool ran = reader->run(vector.window, sizeof(vector.window));
+          const uint32_t time_ms = (micros() - start) / 1000;
+          const TfLiteTensor *output = reader->output_tensor();
+
+          bool same_digits = false;
+          if (!ran || output == nullptr || output->bytes != sizeof(vector.output)) {
+            ESP_LOGE(TAG, "%s: the inference failed after %" PRIu32 " ms", vector.name, time_ms);
+          } else {
+            const auto &reading = id(${id_prefix}_decoder)->reading();
+            // The PC's output bytes, read by the same rule.
+            tflite_meter_window::WindowReading expected;
+            tflite_meter_window::read_window(expected, sizeof(vector.output) / tflite_meter_window::CLASSES, 0.9f,
+                                             [&vector](size_t index) { return vector.output[index] / 256.0f; });
+            same_digits = strcmp(reading.digits, expected.digits) == 0;
+            int different = 0;
+            int largest = 0;
+            for (size_t i = 0; i < sizeof(vector.output); i++) {
+              const int difference = std::abs(output->data.uint8[i] - vector.output[i]);
+              different += difference != 0;
+              largest = std::max(largest, difference);
+            }
+            ESP_LOGI(TAG, "%s: %s, %" PRIu32 " ms, read %s (%.3f, %s), PC %s (%.3f), %d of %zu bytes differ, by up to %d",
+                     vector.name, same_digits ? "same" : "DIFFERENT", time_ms, reading.digits, reading.confidence,
+                     id(${id_prefix}_decoder)->is_sure() ? "sure" : "check", expected.digits, expected.confidence,
+                     different, sizeof(vector.output), largest);
+          }
+          id(${id_prefix}_wrong) += !same_digits;
+          id(${id_prefix}_slowest_ms) = std::max(id(${id_prefix}_slowest_ms), time_ms);
+
+          if (++id(${id_prefix}_next) < meter_window::VECTOR_COUNT)
+            return;
+          const bool pass = id(${id_prefix}_wrong) == 0 && id(${id_prefix}_slowest_ms) < ${max_time_ms};
+          ESP_LOGI(TAG, "%s: %d of %zu windows wrong, slowest %" PRIu32 " ms (limit ${max_time_ms} ms)",
+                   pass ? "PASS" : "FAIL", id(${id_prefix}_wrong), meter_window::VECTOR_COUNT,
+                   id(${id_prefix}_slowest_ms));
+          ESP_LOGI(TAG, "Arena %zu bytes used of %zu, model %zu bytes, free PSRAM %zu (largest block %zu), free RAM %zu",
+                   reader->get_arena_used_bytes(), reader->get_tensor_arena_size_actual(), reader->get_model_size_bytes(),
+                   heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+                   heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+          id(${id_prefix}_next) = 0;
+          id(${id_prefix}_wrong) = 0;
+          id(${id_prefix}_slowest_ms) = 0;
+
+packages:
+  - !include boards/board_freenove_esp32-s3-n8r8.yaml
+  - !include wifi.yaml
+  - !include logger.yaml
