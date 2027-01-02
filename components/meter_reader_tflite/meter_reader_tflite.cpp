@@ -248,7 +248,12 @@ void MeterReaderTFLite::setup() {
     auto spec = this->tflite_coord_.get_model_spec();
 
     // The camera is running by now, so a window's effect on the frame size is known.
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+    // Not over the window the autoconfig has already set.
+    if (this->esp32_camera_utils_ && !this->view_given_) {
+#else
     if (this->esp32_camera_utils_) {
+#endif
       const auto size = this->esp32_camera_utils_->published_frame_size(this->camera_coord_.get_width(),
                                                                         this->camera_coord_.get_height());
       // Updates the current size only; the full frame stays the one a window reset restores.
@@ -359,8 +364,41 @@ void MeterReaderTFLite::on_camera_image(const std::shared_ptr<camera::CameraImag
   }
 }
 
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+bool MeterReaderTFLite::is_busy() const {
+#ifdef USE_DATA_COLLECTOR
+  if (this->collection_state_.load() != COLLECTION_IDLE)
+    return true;
+#endif
+  // Setup Mode keeps the flash on for good.
+  return this->frame_state_.load() != FrameState::IDLE ||
+         (!this->generate_preview_ && this->flashlight_coord_.is_active());
+}
+
+void MeterReaderTFLite::look_at(const std::string &zones_json, float rotation, int width, int height) {
+  this->view_given_ = true;
+  this->rotation_ = rotation;
+  this->camera_coord_.set_rotation(rotation);
+  this->camera_coord_.set_config(width, height, this->camera_coord_.get_format());
+  if (this->esp32_camera_utils_)
+    this->esp32_camera_utils_->set_rotation(rotation);
+  // Before the model is loaded, the load takes these over.
+  if (this->resource_state_ == ResourceState::LOADED) {
+    auto spec = this->tflite_coord_.get_model_spec();
+    this->refresh_image_processor_config(TFLiteCoordinator::to_processor_input_type(spec.input_type));
+  }
+  this->set_crop_zones(zones_json);
+}
+#endif  // USE_METER_READER_TFLITE_AUTOCONFIG
+
 void MeterReaderTFLite::update() {
   ESP_LOGD(TAG, "Update triggered (Interval cycle)");
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  if (this->hold_) {
+    ESP_LOGD(TAG, "On hold; skipping this reading");
+    return;
+  }
+#endif
   if (this->crop_zone_handler_.has_global_zones_changed()) {
     this->crop_zone_handler_.apply_global_zones();
   }
@@ -1254,6 +1292,12 @@ void MeterReaderTFLite::set_update_interval(uint32_t ms) {
 }
 
 void MeterReaderTFLite::force_flash_inference() {
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  if (this->hold_) {
+    ESP_LOGW(TAG, "On hold; no reading now");
+    return;
+  }
+#endif
   this->flashlight_coord_.force_inference([this]() {
     this->frame_state_.store(FrameState::REQUESTED);
     this->last_request_time_ = millis();

@@ -144,6 +144,16 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   void set_last_valid_value(float value);
   void set_last_valid_value(const std::string &value);
 
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  // For the autoconfig, which moves the camera's window.
+  /// While on hold no reading starts; one in progress still ends.
+  void set_hold(bool hold) { this->hold_ = hold; }
+  bool is_busy() const;
+  /// Read a camera window of this size from the next reading on: one zone per wheel, [[x1,y1,x2,y2],...], in the
+  /// window turned clockwise by these degrees. Call it while the reader is not busy.
+  void look_at(const std::string &zones_json, float rotation, int width, int height);
+#endif
+
   // Pause
   void set_pause_processing(bool pause) { this->pause_processing_.store(pause); }
   bool get_pause_processing() const { return this->pause_processing_.load(); }
@@ -194,6 +204,14 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   // Dynamic Resource Management
   void unload_resources();
   void reload_resources();
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  bool is_loaded() const { return this->resource_state_ == ResourceState::LOADED; }
+  /// The first load, an unload or a reload is under way. Not after a failed first load.
+  bool is_changing() const {
+    return !this->is_failed() &&
+           (this->resource_state_ == ResourceState::LOADING || this->resource_state_ == ResourceState::UNLOADING);
+  }
+#endif
   void set_unload_button(button::Button *b) { this->unload_button_ = b; }
   void set_reload_button(button::Button *b) { this->reload_button_ = b; }
 
@@ -269,6 +287,10 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
   bool debug_memory_enabled_{false};
   bool window_active_{false};
   bool enable_flash_calibration_{false};
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  bool hold_{false};
+  bool view_given_{false};  // look_at() set the frame size
+#endif
 
   // Unload and reload run over several loop iterations; this rejects a request
   // that arrives while the previous one is unfinished. LOADING until the first load.
