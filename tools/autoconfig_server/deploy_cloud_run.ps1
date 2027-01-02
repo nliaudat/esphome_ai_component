@@ -73,9 +73,12 @@ Assert-Done 'Deploying'
 
 # Delete this service's older images: each one counts towards the storage bill. Only after a successful
 # deployment, and nothing at all unless the new image is found.
-$new = gcloud artifacts docker images describe "${image}:latest" --project $Project --format 'value(image_summary.digest)'
+# Docker knows the digest it pushed. gcloud's "images describe" asks other services too, and can be rate limited.
+$pushed = docker image inspect $image --format '{{range .RepoDigests}}{{println .}}{{end}}'
 Assert-Done 'Reading the new image'
-if ($new -notmatch '^sha256:') { throw 'The new image has no digest: no old image was deleted' }
+$new = $pushed | Where-Object { $_ -like "$image@sha256:*" } | Select-Object -First 1
+if (-not $new) { throw 'The new image has no digest: no old image was deleted' }
+$new = ($new -split '@')[1]
 $listed = gcloud artifacts docker images list $image --project $Project --format 'value(version)'
 Assert-Done 'Listing the images'
 foreach ($old in $listed | Where-Object { $_ -match '^sha256:' -and $_ -ne $new }) {
