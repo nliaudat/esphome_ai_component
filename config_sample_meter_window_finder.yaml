@@ -19,7 +19,7 @@ substitutions:
   camera_idle_framerate: 0.2fps
 
   update_interval: 60s
-  models_url: https://github.com/nliaudat/meternet/blob/72dbedb545b2c71d8120b379c81a6e0cfbc0438a/models
+  models_url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models
 
 external_components: !include tflite_internal_components.yaml
 
@@ -43,9 +43,12 @@ http_request:
 # Downloaded for a search only. Keep a commit in the URL: the firmware holds the checksum of the file.
 tflite_http_runtime:
   - id: ${id_prefix}_finder_model
-    url: ${models_url}/finder_uint8.tflite
+    url: ${models_url}/meternet_finder_uint8.tflite
+    # The same file on the build machine. The device rejects a download whose CRC32 differs.
+    file: samples/models/meternet_finder_uint8.tflite
   - id: ${id_prefix}_updown_model
-    url: ${models_url}/updown_uint8.tflite
+    url: ${models_url}/meternet_updown_uint8.tflite
+    file: samples/models/meternet_updown_uint8.tflite
 
 # The finder writes the zone here.
 globals:

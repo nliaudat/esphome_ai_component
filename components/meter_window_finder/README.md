@@ -40,9 +40,9 @@ http_request:
 
 tflite_http_runtime:
   - id: my_finder_model
-    url: https://github.com/nliaudat/meternet/blob/72dbedb545b2c71d8120b379c81a6e0cfbc0438a/models/finder_uint8.tflite
+    url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_finder_uint8.tflite
   - id: my_updown_model
-    url: https://github.com/nliaudat/meternet/blob/72dbedb545b2c71d8120b379c81a6e0cfbc0438a/models/updown_uint8.tflite
+    url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_updown_uint8.tflite
 
 globals:
   - id: my_crop_zones # the reader's crop_zones_global; no initial_value needed
