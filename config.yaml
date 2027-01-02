@@ -33,7 +33,7 @@ substitutions:
 
   name: esp-cam-freenove #no special caracters
   friendly_name: "esp-meter-reader"
-  id_prefix: "esp-meter-reader" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
+  id_prefix: "esp_meter_reader" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
 
 
   revision: "1.4"
