@@ -53,14 +53,6 @@ preferences:
 
 ota:
   - platform: esphome
-    # on_begin:
-      # then:
-        # - lambda: |-
-            # ESP_LOGI("ota", "Preparing for OTA: Pausing AI & Analog Gauge Reader...");
-            # // id(${id_prefix}_meter_reader).set_pause_processing(true);
-            # id(${id_prefix}_analog_gauge_reader).set_pause_processing(true);
-            # // Ensure flash is off
-            # id(${id_prefix}_flash_controller).disable_flash();
 
 safe_mode:
 
@@ -77,12 +69,12 @@ globals:
     # initial_value: "\"[]\""
 
     # debug config
-    initial_value: '"[[446,20,490,114]]"' #'"[[92,4,139,90],[179,3,222,87],[272,2,318,90],[357,7,407,90],[446,3,491,92]]"'
+    # initial_value: '"[[446,20,490,114]]"' #'"[[92,4,139,90],[179,3,222,87],[272,2,318,90],[357,7,407,90],[446,3,491,92]]"'
     #Note: The outer quotes are escaped with single quotes + double quotes ("...")
 
 tflite_micro_runtime:
   id: ${id_prefix}_tflite
-  model: "models/digit_recognizer_v46_quantized_integer_quant_uint8.tflite"
+  model: "models/digit_recognizer_v43_quantized_integer_quant_uint8.tflite"
   compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
 
@@ -98,61 +90,26 @@ camera_decoder:
   width: ${camera_width} # reserve the output buffer at boot
   height: ${camera_height}
 
-# Test of tflite_camera (esphome/esphome#23211): a model on the whole camera frame,
-# with its own decoder. The digit model only exercises the pipeline here; its
-# answer for a full frame is not a meter reading.
-# tflite_camera:
-  # - id: ${id_prefix}_camera_model
-    # camera_id: ${id_prefix}_espcam
-    # model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite"
-    # compressed: true
-    # decoder_id: ${id_prefix}_camera_result
-    # min_interval: 60s
-    # on_result:
-      # - sensor.template.publish:
-          # id: ${id_prefix}_tflite_camera_class
-          # state: !lambda return id(${id_prefix}_camera_result).result().value;
-      # - sensor.template.publish:
-          # id: ${id_prefix}_tflite_camera_confidence
-          # state: !lambda return id(${id_prefix}_camera_result).result().confidence;
 
-# sensor:
-  # - platform: template
-    # id: ${id_prefix}_tflite_camera_class
-    # name: "TFLite Camera Class"
-    # entity_category: diagnostic
-  # - platform: template
-    # id: ${id_prefix}_tflite_camera_confidence
-    # name: "TFLite Camera Confidence"
-    # accuracy_decimals: 3
-    # entity_category: diagnostic
 
-# optional : flash light at taking image
-# flash_light_controller:
-  # id: ${id_prefix}_flash_controller
-  # flash_light: ${id_prefix}_flash
-  # flash_pre_time: 7000ms # 7 seconds before update (time to stabilize) (works with 5sec on my board)
-  # flash_post_time: 200ms # 2 seconds after update (works with 100ms on my board)
-  # debug: true
+# data_collector:
+  # id: ${id_prefix}_data_collector
+  # upload_url: "http://192.168.1.121:5123/api/upload/${id_prefix}"
+  # api_key: !secret datacollector_api_key
 
-data_collector:
-  id: ${id_prefix}_data_collector
-  upload_url: "http://192.168.1.121:5123/api/upload/${id_prefix}"
-  api_key: !secret datacollector_api_key
+value_validator:
+  - id: ${id_prefix}_validator
+    allow_negative_rates: false          # Allow values < previous value (default: false)
+    max_absolute_diff: 300               # Max allowed absolute change (default: 100)
 
-# value_validator:
-  # - id: ${id_prefix}_validator
-    # allow_negative_rates: false          # Allow values < previous value (default: false)
-    # max_absolute_diff: 300               # Max allowed absolute change (default: 100)
+    enable_smart_validation: true        # Enable adaptive validation (default: true)
+    smart_validation_window: 5           # Window size for pattern analysis (default: 5)
 
-    # enable_smart_validation: true        # Enable adaptive validation (default: true)
-    # smart_validation_window: 5           # Window size for pattern analysis (default: 5)
+    high_confidence_threshold: 0.95      # Threshold for high confidence (default: 90%)
+    per_digit_confidence_threshold: 0.95 # Min confidence per digit (default: 85%)
+    strict_confidence_check: true       # Require all digits meet threshold (default: false)
 
-    # high_confidence_threshold: 0.95      # Threshold for high confidence (default: 90%)
-    # per_digit_confidence_threshold: 0.95 # Min confidence per digit (default: 85%)
-    # strict_confidence_check: true       # Require all digits meet threshold (default: false)
-
-    # max_history_size: 50kB               # Max history memory usage (default: 50kB)
+    max_history_size: 50kB               # Max history memory usage (default: 50kB)
 
 meter_reader_tflite:
   id: ${id_prefix}_meter_reader
@@ -164,9 +121,9 @@ meter_reader_tflite:
   # model: "models/dig-class100-0180-s2-q.tflite"
   model: ${id_prefix}_tflite   # ID of the tflite_micro_runtime entry above
 
-  update_interval: 30s
+  update_interval: 60s
 
-  collect_low_confidence: true # [Optional] Default: true. Required for data collector. Defines what is considered "low confidence" (uses confidence_threshold).
+  # collect_low_confidence: true # [Optional] Default: true. Required for data collector. Defines what is considered "low confidence" (uses confidence_threshold).
   # collect_min_global_confidence: 0.9 # [Optional] Default: 0.90. Low confidence override for data collection (Average < Value). Prerequisite: data_collector.
   # collect_min_digit_confidence: 0.9 # [Optional] Default: 0.90. Low confidence override for data collection (Any Digit < Value). Prerequisite: data_collector.
 
@@ -181,20 +138,20 @@ meter_reader_tflite:
       # name: "Counter finder"
 
   # debug: true
-  debug_image: false # static embedded image (debug.jpg)
-  debug_image_out_serial: false
+  # debug_image: false # static embedded image (debug.jpg)
+  # debug_image_out_serial: false
   # debug_memory: true
   # debug_timing: true
 
   # Preview of what the AI sees (Rotated Live Cam)
   # Set to true to enable continuous updates, or false for on-demand only (via button)
-  generate_preview: false # need web_server: port: 80 (wait for update_interval to be reached)
+  # generate_preview: false # need web_server: port: 80 (wait for update_interval to be reached)
   # show_crop_areas: true # DEV (not ready for production) Draw boxes on preview
 
   crop_zones_global: ${id_prefix}_crop_zones  # Reference the global variables set in globals_AI_component.yaml | To update, use http://[hassio]/developer-tools/action >esphome.[s3cam_tflite]_set_crop_zones | to get, use the tools>draw_regions.py
   # flash_light_controller: ${id_prefix}_flash_controller
 
-  data_collector: ${id_prefix}_data_collector
+  # data_collector: ${id_prefix}_data_collector
   # collect_low_confidence: true
 
   value_sensor: ${id_prefix}_meter_value
