@@ -1,0 +1,357 @@
+# config_prokyber_s3.yaml with the autoconfig of meter_reader_tflite: no crop zone, camera window or rotation to measure.
+# Press "Autoconfig" (or call the find_counter action) after the camera or the meter moved.
+
+# for flashing : press boot button for 2-3 seconds before the serial connection initialize
+# After OTA update, the EN (reset) button must be pressed to run firmware
+
+# external_components:
+  # - source:
+      # type: git
+      # url: https://github.com/nliaudat/esphome_ai_component
+      # ref: main
+    # components: [legacy_meter_reader_tflite]
+
+external_components: !include tflite_internal_components.yaml
+
+############## General configuration
+
+substitutions:
+
+  name: s3cam-tflite #no special caracters
+  friendly_name: "S3 camera tflite"
+  id_prefix: "s3_cam_tflite" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
+  # name: esp-cam-2mb #no special caracters
+  # friendly_name: "esp-cam-2mb"
+  # id_prefix: "esp_cam_2mb" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
+
+  revision: "1.3"
+  esphome_min_version: "2027.01.0" #"2026.11.0b2"
+
+  # Board Selection (s3_cam, aithinker)
+  # board_variant: s3_cam
+
+  # Meter settings
+  meter_unit: L # Unit of measurement for the meter (e.g. m³, kWh, L) (https://developers.home-assistant.io/docs/core/entity/sensor/https://developers.home-assistant.io/docs/core/entity/sensor/)
+  meter_device_class: water # device class for the meter (e.g. water, energy, gas)
+  meter_state_class: total_increasing # state class for the meter (e.g. total_increasing, total, measurement)
+
+  # camera
+  # NOTE: OV2640 + ESP32 camera driver cannot reliably do grayscale AND windowing at the same time.
+  # Using JPEG pixel format with the camera; grayscale conversion is done in software by the ImageProcessor
+  # when a grayscale model (model_channels == 1) is loaded.
+  camera_pixel_format: JPEG # (cropping implementation is faster with RGB888 format) | Displays: RGB565, RGB888 | Cameras: YUV422, YUV420, RAW | Efficiency: Grayscale, YUV420, JPEG
+  ### windowing not available nativelyin grayscale mode (OV2640) due to driver limitations. The image is forced JPEG and then converted to grayscale in software by the ImageProcessor
+# camera_pixel_format: GRAYSCALE
+  # The whole sensor frame: the autoconfig finds the counter in it, then sets the camera's window itself.
+  camera_resolution: 1600x1200 #800x600 #640x480 #https://esphome.io/components/esp32_camera.html
+  # camera_jpeg_quality: 10 # From 10 (best) to 63 (worst). | Must be 0 if non JPEG
+  camera_jpeg_quality: 10
+  # camera_max_framerate: 1fps
+  camera_max_framerate: 1fps # Increased for performance testing #old = 5fps
+  camera_idle_framerate: 0.2fps
+
+  #time
+  TZ: Europe/Zurich #timezone
+  reboot_days_of_week: MON
+  reboot_hours: 5
+  reboot_minutes: 0
+  reboot_seconds: 0
+
+preferences:
+  flash_write_interval: 60min
+
+ota:
+  - platform: esphome
+
+safe_mode:
+
+# network:
+    # enable_ipv6: false
+
+api:
+  reboot_timeout: 0s # do not reboot if hassio connection is lost.
+  services:
+    - service: find_counter # search again, after the camera or the meter moved
+      then:
+        - lambda: 'id(${id_prefix}_finder).find();'
+
+globals:
+  - id: ${id_prefix}_crop_zones
+    type: std::string
+    max_restore_data_length: 254
+    # No initial value: the autoconfig writes one zone per wheel here.
+
+tflite_micro_runtime:
+  - id: ${id_prefix}_model
+    model: "models/digit_recognizer_v43_quantized_integer_quant_uint8.tflite" #new 26.12.2026
+    compressed: true
+    debug: false
+    
+# espdl_image:
+  # - id: ${id_prefix}_model
+    # model: "models/digit_recognizer_v43_esp32s3.espdl"
+
+# No esp32_camera window here: the autoconfig sets it.
+
+# JPEG decoder of the new camera components (esphome/esphome#22767). No width and height: its buffer
+# follows the window that is found.
+camera_decoder:
+  id: ${id_prefix}_decoder
+  output_type: RGB888
+
+http_request:
+
+# The search models of meternet, from samples/models of this repository. Downloaded into PSRAM
+# for a search only, then freed, so they take no flash. The commit is fixed: the firmware checks the checksum.
+tflite_http_runtime:
+  - id: ${id_prefix}_finder_model
+    url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_finder_uint8.tflite
+    file: samples/models/meternet_finder_uint8.tflite
+  - id: ${id_prefix}_updown_model
+    url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_updown_uint8.tflite
+    file: samples/models/meternet_updown_uint8.tflite
+  - id: ${id_prefix}_digitbox_model
+    url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_digitbox_uint8.tflite
+    # The model needs 5500 KB in one piece. The build's estimate (6281 KB) may not fit once the reader has run.
+    tensor_arena_size: 5520KB
+    file: samples/models/meternet_digitbox_uint8.tflite
+
+button:
+  - platform: template
+    name: "Autoconfig"
+    icon: "mdi:image-search"
+    entity_category: config
+    on_press:
+      - lambda: 'id(${id_prefix}_finder).find();'
+
+# Memory in the log: free now and the lowest since boot. Remove after testing.
+# interval:
+  # - interval: 30s
+    # startup_delay: 20s
+    # then:
+      # - lambda: |-
+          # ESP_LOGI("memory", "RAM free %zu lowest %zu | PSRAM free %zu lowest %zu block %zu",
+                   # heap_caps_get_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                   # heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM),
+                   # heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+
+# Test of tflite_camera (esphome/esphome#23211): a model on the whole camera frame,
+# with its own decoder. The digit model only exercises the pipeline here; its
+# answer for a full frame is not a meter reading.
+# tflite_camera:
+  # - id: ${id_prefix}_camera_model
+    # camera_id: ${id_prefix}_espcam
+    # model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite"
+    # compressed: true
+    # decoder_id: ${id_prefix}_camera_result
+    # min_interval: 60s
+    # on_result:
+      # - sensor.template.publish:
+          # id: ${id_prefix}_tflite_camera_class
+          # state: !lambda return id(${id_prefix}_camera_result).result().value;
+      # - sensor.template.publish:
+          # id: ${id_prefix}_tflite_camera_confidence
+          # state: !lambda return id(${id_prefix}_camera_result).result().confidence;
+
+sensor:
+  - platform: template
+    id: ${id_prefix}_tflite_camera_class
+    name: "TFLite Camera Class"
+    entity_category: diagnostic
+  - platform: template
+    id: ${id_prefix}_tflite_camera_confidence
+    name: "TFLite Camera Confidence"
+    accuracy_decimals: 3
+    entity_category: diagnostic
+
+# optional : flash light at taking image
+flash_light_controller:
+  id: ${id_prefix}_flash_controller
+  flash_light: ${id_prefix}_flash
+  flash_pre_time: 7000ms # 7 seconds before update (time to stabilize) (works with 5sec on my board)
+  flash_post_time: 200ms # 2 seconds after update (works with 100ms on my board)
+  debug: false
+
+# data_collector:
+  # id: ${id_prefix}_data_collector
+  # upload_url: "http://192.168.1.121:5123/api/upload/${id_prefix}"
+  # api_key: !secret datacollector_api_key
+
+value_validator:
+  id: ${id_prefix}_validator
+  # Basic Validation
+  allow_negative_rates: false          # Allow values < previous value (default: false)
+  max_absolute_diff: 300               # Max allowed absolute change (default: 100)
+  # max_rate_change: 0.15                # Max rate change as percentage (default: 15%)
+
+  # Smart Validation
+  enable_smart_validation: true        # Enable adaptive validation (default: true)
+
+  # Confidence Thresholds
+  high_confidence_threshold: 0.90     # Threshold for high confidence (default: 90%)
+  per_digit_confidence_threshold: 0.85 # Min confidence per digit (default: 85%)
+  strict_confidence_check: true       # Require all digits meet threshold (default: false)
+  #first_reading_digit_threshold: 0.70
+
+
+meter_reader_tflite:
+  id: ${id_prefix}_meter_reader
+  # Finds the counter and its wheels, then sets the camera's window, the rotation and the crop zones of the reader.
+  # Runs at the first boot, on the find_counter action and on the button; the result is kept over a restart.
+  autoconfig:
+    id: ${id_prefix}_finder
+    finder_model_id: ${id_prefix}_finder_model
+    updown_model_id: ${id_prefix}_updown_model
+    digitbox_model_id: ${id_prefix}_digitbox_model
+    status:
+      name: "Counter Finder"
+  validator: ${id_prefix}_validator
+  # confidence_threshold: 0.85 # Only if validator is disabled
+  camera_id: ${id_prefix}_espcam
+  decoder_id: ${id_prefix}_decoder
+  background_inference: true # the runtime runs one model at a time
+  model: ${id_prefix}_model # ${id_prefix}_tflite_model # 99.06 acc | inference in 1300ms | 105.91 KB memory footprint
+  # model: "models/digit_recognizer_v3_quantized_integer_quant_uint8.tflite"  # best performance / accuracy
+  # model: "models/digit_recognizer_v23_quantized_integer_quant_uint8.tflite" # 97.87% acc | inference in 2300ms | 262.33 KB memory footprint
+  # model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite" # 98.86% acc | inference in 2600ms | 135.29 KB memory footprint
+  # model: "models/digit_recognizer_v16_quantized_integer_quant_uint8.tflite" # 99.46% acc | inference in 4150ms | 263.76 KB memory footprint
+  # model: "models/digit_recognizer_v3_quantized_integer_quant_uint8.tflite" # 97.95% acc | inference in 1500ms | 153.83 KB memory footprint
+  # model: "models/digit_recognizer_v23_10cls_RGB.tflite" # test
+
+  update_interval: 60s
+
+  collect_low_confidence: true # [Optional] Default: true. Required for data collector. Defines what is considered "low confidence" (uses confidence_threshold).
+  collect_min_global_confidence: 0.90 # [Optional] Default: 0.90. Low confidence override for data collection (Average < Value). Prerequisite: data_collector.
+  collect_min_digit_confidence: 0.90 # [Optional] Default: 0.90. Low confidence override for data collection (Any Digit < Value). Prerequisite: data_collector.
+
+  debug: false
+  debug_image: false # static embedded image (debug.jpg)
+  debug_image_out_serial: true
+  debug_memory: false
+  debug_timing: false
+
+  # Preview of what the AI sees (Rotated Live Cam)
+  # Set to true to enable continuous updates, or false for on-demand only (via button)
+  generate_preview: false # need web_server: port: 80 (wait for update_interval to be reached)
+  show_crop_areas: true # DEV (not ready for production) Draw boxes on preview
+  ## other needs :
+    # esp32_camera_utils: enable_drawing
+    # generate_preview: true
+    # show_crop_areas: true
+    # web_server:
+        # port: 80	# commented	uncomment
+    # - !include camera_webserver.yaml
+
+  crop_zones_global: ${id_prefix}_crop_zones  # Reference the global variables set in globals_AI_component.yaml | To update, use http://[hassio]/developer-tools/action >esphome.[s3cam_tflite]_set_crop_zones | to get, use the tools>draw_regions.py
+  flash_light_controller: ${id_prefix}_flash_controller
+
+  # data_collector: ${id_prefix}_data_collector
+  # collect_low_confidence: true
+
+  value_sensor: ${id_prefix}_meter_value
+  confidence_sensor: ${id_prefix}_meter_confidence
+
+  inference_logs: ${id_prefix}_inference_logs
+  main_logs: ${id_prefix}_main_logs
+
+  total_inference_time_sensor: ${id_prefix}_inference_time
+  capture_to_publish_time_sensor: ${id_prefix}_capture_to_publish_time
+
+  # enable_flash_calibration: false # still in dev
+
+  ### Advanced parameters
+  # frame_request_timeout: 15000  # ms (1000-60000)
+  # tensor_arena_size: "110KB"
+  # Pool efficiency monitoring (optional, requires DEBUG_METER_READER_MEMORY)
+  # pool_job_efficiency_sensor: ${id_prefix}_pool_job_efficiency
+  # pool_result_efficiency_sensor: ${id_prefix}_pool_result_efficiency
+  # arena_efficiency_sensor: ${id_prefix}_arena_efficiency
+  # heap_fragmentation_sensor: ${id_prefix}_heap_fragmentation
+
+  unload_button: ${id_prefix}_unload_btn
+  reload_button: ${id_prefix}_reload_btn
+
+# ssocr_reader_legacy: #seven segment reader (dev) / do not if using meter_reader_tflite
+#   id: ${id_prefix}_ssocr_reader
+#   update_interval: 60s
+#   threshold_level: 128
+#   digit_count: 8
+#   # Adjust crop to focus EXACTLY on the digits
+#   crop_x: 0
+#   crop_y: 0
+#   crop_w: 0
+#   crop_h: 0
+#   value:
+#     name: "SSOCR Value"
+
+# analog_gauge_reader: # DEV !
+#   id: ${id_prefix}_analog_gauge_reader
+#   camera_id: ${id_prefix}_espcam
+#   validator: ${id_prefix}_validator
+#   update_interval: 60s
+#   debug: false # Set true to see ASCII in logs
+#   value_sensor:
+#     name: "Analog Total"
+#   dials:
+#     - id: dial_1
+#       scale: 1.0
+#       crop_x: 0
+#       crop_y: 0
+#       crop_w: 100
+#       crop_h: 100
+#
+#       # Image Enhancements
+#       auto_contrast: true
+#       contrast: 1.0
+#
+#       # Color Detection (Optional)
+#       # target_color: 0xFF0000 # Red needle
+#
+#       # Geometry
+#       min_angle: 0
+#       max_angle: 360
+#       angle_offset: 0 # 0=North, 90=East
+#       min_value: 0
+#       max_value: 10
+#
+#       # Algorithm Selection (optional, default: radial_profile)
+      # detection_algorithm: radial_profile # Options: radial_profile, hough_transform, template_match, legacy, auto
+
+web_server: # needed if generate_preview: true + !include camera_webserver.yaml +
+  port: 80
+
+packages:
+  # Board Configuration (Mutually Exclusive)
+  # - !include boards/board_freenove_esp32-s3-n8r8.yaml
+  # - !include boards/board_Seeed_Studio_XIAO_ESP32-S3_sense.yaml
+  # - !include boards/board_generic_esp32-s3-n16r8.yaml
+  # - !include boards/board_wrover_kit.yaml
+  # - !include boards/board_m5stack_psram.yaml
+  # - !include boards/board_esp32cam_aithinker.yaml #esp32_camera.yaml > power_down_pin must be enabled
+  - !include boards/board_AI-On-The-Edge-Cam_Esp32-S3.yaml
+
+  # - !include debug_board.yaml
+
+  # Component-specific controls (comment to disable individual controls)
+  - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
+  - !include components/value_validator/value_validator_controls.yaml
+  - !include components/flash_light_controller/flash_light_controller_controls.yaml
+  - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
+  # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml
+  # - !include components/value_validator/value_validator_dial_controls.yaml
+
+  # camera configs
+  - !include camera_options.yaml
+  - !include esp32_camera.yaml
+  - !include camera_webserver.yaml # generate_preview must be set to true is used
+
+  # network choice
+  - !include wifi.yaml
+  # - !include lan.yaml # only for AI-On-The-Edge-Cam_Esp32-S3.yaml + wifi must be disabled
+
+  # others
+  - !include globals.yaml
+  - !include switch_others.yaml
+  - !include sensor_others.yaml
+  - !include logger.yaml
+  - !include time.yaml
