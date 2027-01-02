@@ -129,8 +129,8 @@ class MeterWindowReader final : public PollingComponent, public camera::CameraLi
   float rotation_{0.0f};
   int window_width_;
   int window_height_;
-  uint8_t *window_{nullptr};  // RGB888 input of the model, allocated once in setup()
-  float *row_{nullptr};       // scratch row of cut_window(), allocated once in setup()
+  RAMUniquePtr<uint8_t[]> window_;  // RGB888 input of the model, allocated once in setup()
+  RAMUniquePtr<float[]> row_;       // scratch row of cut_window(), allocated once in setup()
 
   // Written by one side at a time: by the main loop before STATE_READING, by the task until STATE_DONE.
   std::shared_ptr<camera::CameraImage> frame_;

@@ -95,7 +95,9 @@ class ViewScaler {
 
   void narrow_row_(const Frame &frame, const View &view, int y, int width) {
     const uint8_t *row = this->view_row_;
-    if (view.sin == 0.0f && view.cos == 1.0f && view.width == frame.width) {
+    // Only the frame itself can be read in place: any other view may reach outside it.
+    if (view.sin == 0.0f && view.cos == 1.0f && view.left == 0.0f && view.top == 0.0f && view.width == frame.width &&
+        view.height == frame.height) {
       row = frame.data + static_cast<size_t>(y) * frame.width * 3;
     } else {
       sample_row(frame, view, y, this->view_row_);

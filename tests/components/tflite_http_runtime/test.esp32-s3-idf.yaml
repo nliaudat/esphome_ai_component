@@ -1,0 +1,17 @@
+# ESPHome build test: tflite_http_runtime on ESP32-S3 (ESP-IDF)
+esphome:
+  name: test-http-runtime-s3
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 8MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+
+logger:
+  level: DEBUG
+
+<<: !include common.yaml

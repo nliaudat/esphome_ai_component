@@ -65,6 +65,7 @@ copied on 2026-12-10 and updated on 2027-01-02. The copies build on ESPHome **20
   `esp32_camera.frame_size_dimensions()` is not in 2026.12.
 - `camera_image/camera_image.cpp`: the image callback is a lambda, as `bind_method()` is not in 2026.12.
 - `tflite_http_runtime`: `README.md` is added.
+- `camera/camera.h`: `create_image_reader()` uses `std::make_unique` instead of `new`.
 - `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
   `__init__.py`, and the output kind is logged without `LOG_STR_LITERAL`. `README.md` is added.
 - `tflite_audio_engine/__init__.py`: `RING_BUFFER_DURATION_SCHEMA` keeps `cv.All` with `cv.Range`, as

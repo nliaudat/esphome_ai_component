@@ -30,15 +30,20 @@ static constexpr size_t DUMP_PIECE = 240;
 
 void MeterWindowReader::setup() {
   const size_t row_size = static_cast<size_t>(this->window_width_) * 3;
-  this->window_ = RAMAllocator<uint8_t>().allocate(row_size * this->window_height_);
-  this->row_ = RAMAllocator<float>(RAMAllocator<float>::ALLOC_INTERNAL).allocate(row_size);
-  if (this->window_ == nullptr || this->row_ == nullptr) {
-    this->mark_failed(LOG_STR("Could not allocate the window"));
-    return;
+  this->window_ = RAMAllocator<uint8_t>().make_unique_array_for_overwrite(row_size * this->window_height_);
+  this->row_ = RAMAllocator<float>(RAMAllocator<float>::ALLOC_INTERNAL).make_unique_array_for_overwrite(row_size);
+  const LogString *error = nullptr;
+  if (!this->window_ || !this->row_) {
+    error = LOG_STR("Could not allocate the window");
+  } else if (!this->task_.create(MeterWindowReader::reading_task, "meter_window", TASK_STACK_SIZE, this, TASK_PRIORITY,
+                                 false, TASK_CORE)) {
+    error = LOG_STR("Could not create the reading task");
   }
-  if (!this->task_.create(MeterWindowReader::reading_task, "meter_window", TASK_STACK_SIZE, this, TASK_PRIORITY, false,
-                          TASK_CORE)) {
-    this->mark_failed(LOG_STR("Could not create the reading task"));
+  if (error != nullptr) {
+    // A reader that cannot start must not keep the buffers for the rest of the boot.
+    this->window_.reset();
+    this->row_.reset();
+    this->mark_failed(error);
     return;
   }
   this->camera_->add_listener(this);
@@ -170,8 +175,8 @@ bool MeterWindowReader::read_frame_() {
   }
   const uint32_t decoded = millis();
   const Frame frame{buffer->get_data_buffer(), spec.width, spec.height};
-  if (!cut_window(frame, this->rotation_, this->zone_, this->window_, this->window_width_, this->window_height_,
-                  this->row_)) {
+  if (!cut_window(frame, this->rotation_, this->zone_, this->window_.get(), this->window_width_, this->window_height_,
+                  this->row_.get())) {
     const Rotation canvas(this->rotation_, frame.width, frame.height);
     ESP_LOGW(TAG, "The crop zone [%d,%d,%d,%d] is not within the %dx%d frame", this->zone_.x1, this->zone_.y1,
              this->zone_.x2, this->zone_.y2, canvas.width(), canvas.height());
@@ -181,7 +186,7 @@ bool MeterWindowReader::read_frame_() {
   const size_t window_size = static_cast<size_t>(this->window_width_) * this->window_height_ * 3;
   const uint32_t cut = millis();
   // run() logs the reason of a failure.
-  if (!this->runtime_->run(this->window_, window_size))
+  if (!this->runtime_->run(this->window_.get(), window_size))
     return false;
   this->inference_ms_ = millis() - cut;
   this->reading_ = this->window_decoder_->reading();
@@ -247,7 +252,7 @@ bool MeterWindowReader::dump_piece_() {
     ESP_LOGI(TAG, "Dump end");
     return false;
   }
-  const uint8_t *data = (in_frame ? this->frame_->get_data_buffer() : this->window_) + offset;
+  const uint8_t *data = (in_frame ? this->frame_->get_data_buffer() : this->window_.get()) + offset;
   const size_t count = std::min(DUMP_PIECE, size - offset);
   char text[DUMP_PIECE / 3 * 4 + 1];
   size_t length = 0;

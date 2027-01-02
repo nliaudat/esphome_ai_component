@@ -185,6 +185,8 @@ def check_views(run) -> None:
     for degrees, side in ((0.0, 432), (12.0, 432), (-95.0, 700), (178.0, 120)):
         views.append((degrees, 390.5, 280.25, 0.0, 0.0, side, side, INPUT, INPUT))
     views.append((3.0, 400.0, 300.0, 0.0, 0.0, 210, 34, 320, 48))
+    # As wide as the frame but taller: it reaches above and below it.
+    views.append((0.0, 400.0, 300.0, 0.0, 0.0, 800, 800, INPUT, INPUT))
     job = struct.pack("<ii", *image.size) + image.tobytes()
     job += struct.pack("<i", len(views))
     job += b"".join(struct.pack("<5f4i", *view) for view in views)

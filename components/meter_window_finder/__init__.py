@@ -100,12 +100,15 @@ def _check_model(config: ConfigType, key: str) -> None:
     model_io = read_model_io(model_path)
     input_shape, output_shapes = MODEL_SHAPES[key]
     if (
-        tuple(model_io.inputs[0].shape) != input_shape
+        len(model_io.inputs) != 1
+        or model_io.inputs[0].type != "uint8"
+        or tuple(model_io.inputs[0].shape) != input_shape
+        or any(output.type != "uint8" for output in model_io.outputs)
         or {tuple(output.shape) for output in model_io.outputs} != output_shapes
     ):
         raise cv.Invalid(
-            f"This is not a meternet model for {key}: it needs the input {input_shape} "
-            f"and the outputs {sorted(output_shapes)}",
+            f"This is not a meternet model for {key}: it needs one uint8 input {input_shape} "
+            f"and the uint8 outputs {sorted(output_shapes)}",
             path=[key],
         )
 

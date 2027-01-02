@@ -197,7 +197,7 @@ class Camera : public EntityBase, public Component {
 class RequestTrackingCamera : public Camera {
  public:
   void add_listener(CameraListener *listener) override;
-  CameraImageReader *create_image_reader() override { return new SharedImageReader(); }  // NOLINT
+  CameraImageReader *create_image_reader() override { return std::make_unique<SharedImageReader>().release(); }
   void request_image(CameraRequester requester) override;
   void start_stream(CameraRequester requester) override;
   void stop_stream(CameraRequester requester) override;
