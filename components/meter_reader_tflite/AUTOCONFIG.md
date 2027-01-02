@@ -56,12 +56,12 @@ The search runs in one of two places. Reading the meter always runs on the devic
 
 | | On the device | On a server (`server_url`) |
 |---|---|---|
-| Board | ESP32-S3 with 8 MB of PSRAM | Any with PSRAM; a classic ESP32 is untested |
+| Board | ESP32-S3 with 8 MB of PSRAM | Any with PSRAM; tried on a classic ESP32 |
 | Models downloaded by the device | Three, for each search | None |
 | Largest free memory block needed | 5.65 MB | About the size of one picture |
 | Network | To download the models | To reach the server |
 | The picture | Stays on the device | Is sent to the server |
-| State | Tried on one meter | Prototype, never run on a device |
+| State | Tried on one meter | Prototype, tried on one meter |
 
 A classic ESP32 cannot run the search itself: it reaches only 4 MB of PSRAM.
 
