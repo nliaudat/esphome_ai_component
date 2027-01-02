@@ -6,7 +6,7 @@ configuration builds from this repository alone and does not change when a pull 
 updated.
 
 Each folder is the `esphome/components/<name>` folder of the pull request head listed below,
-copied on 2026-12-10 and updated on 2026-12-30. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
+copied on 2026-12-10 and updated on 2027-01-02. The copies build on ESPHome **2026.12.0** (tested on 2026.12.0b2).
 
 | Component | Pull request | Commit |
 |---|---|---|
@@ -14,7 +14,7 @@ copied on 2026-12-10 and updated on 2026-12-30. The copies build on ESPHome **20
 | `tflite_op_processor` | [#21283](https://github.com/esphome/esphome/pull/21283) | `c30e2ee7e3a8` |
 | `tflite_memory_handler` | [#21284](https://github.com/esphome/esphome/pull/21284) | `e2d730adb1cb` |
 | `tflite_output_processor` | [#21285](https://github.com/esphome/esphome/pull/21285) | `18b0af2a1066` |
-| `tflite_model_loader` | [#24956](https://github.com/esphome/esphome/pull/24956) | `c915d1976809` |
+| `tflite_model_loader` | [#24956](https://github.com/esphome/esphome/pull/24956) | `5d2093af6a83` |
 | `tflite_model_debug` | [#21287](https://github.com/esphome/esphome/pull/21287) | `a48f4f6a05ba` |
 | `tflite_model_io` | [#23037](https://github.com/esphome/esphome/pull/23037) | `f23731f4cee7` |
 | `tflite_micro_runtime` | [#23267](https://github.com/esphome/esphome/pull/23267) | `4c404909c1d5` |
@@ -42,7 +42,7 @@ copied on 2026-12-10 and updated on 2026-12-30. The copies build on ESPHome **20
 | `espdl_runtime` | [#24798](https://github.com/esphome/esphome/pull/24798) | `c7212c01f587` |
 | `espdl_image`, `image_fill` | [#24800](https://github.com/esphome/esphome/pull/24800) | `50322d88c7ba` |
 | `const` | [#24799](https://github.com/esphome/esphome/pull/24799) | `de4d75a9786a` |
-| `tflite_http_runtime` | [#24957](https://github.com/esphome/esphome/pull/24957) | `b865ecbc51d8` |
+| `tflite_http_runtime` | [#24957](https://github.com/esphome/esphome/pull/24957) | `5506ec8743ee` |
 
 `camera` and `camera_encoder` carry the same changes in #22766 and #22767; the copy is the
 #22766 one.

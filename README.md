@@ -70,6 +70,8 @@ The repository allows you to use specific components based on your needs:
 
 These components are submitted to [ESPHome](https://github.com/esphome/esphome). Until their pull requests are merged, this repository ships a copy of each one in [`components/`](./components), taken from the pull request head listed in [components/VENDORED.md](./components/VENDORED.md), so they load from the same `source` as the project components (see [Installation](#1-installation)). Where two pull requests are listed, the second builds on the first. The components marked *not included* are not copied; load them with `source: github://pr#<number>` if you need them.
 
+To update the copies from their pull requests, run `python tools/sync_esphome.py --test` (`--check` only lists the ones that moved). See [components/VENDORED.md](./components/VENDORED.md#updating-the-copies).
+
 #### Camera
 
 | Component | Pull request | Description |
