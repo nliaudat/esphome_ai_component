@@ -375,6 +375,13 @@ bool MeterReaderTFLite::is_busy() const {
          (!this->generate_preview_ && this->flashlight_coord_.is_active());
 }
 
+void MeterReaderTFLite::set_hold(bool hold) {
+  this->hold_ = hold;
+  // A preview or a forced reading under way would switch the light off in the middle of a search.
+  if (hold)
+    this->flashlight_coord_.cancel_manual_sequences();
+}
+
 void MeterReaderTFLite::look_at(const std::string &zones_json, float rotation, int width, int height) {
   this->view_given_ = true;
   this->rotation_ = rotation;
@@ -1121,10 +1128,14 @@ void MeterReaderTFLite::set_generate_preview(bool generate) {
   }
 
   // Setup Mode Logic: Force light ON when preview is enabled
+  bool keep_light = false;
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  keep_light = this->hold_;  // a search has the light on
+#endif
   if (generate) {
     ESP_LOGI(TAG, "Setup Mode (Preview) Enabled: Turning Flashlight ON");
     this->flashlight_coord_.enable_flash();
-  } else {
+  } else if (!keep_light) {
     ESP_LOGI(TAG, "Setup Mode (Preview) Disabled: Turning Flashlight OFF");
     this->flashlight_coord_.disable_flash();
   }
@@ -1140,6 +1151,12 @@ void MeterReaderTFLite::set_flash_post_time(uint32_t ms) {
 // Preview
 void MeterReaderTFLite::take_preview_image() { this->capture_preview(); }
 void MeterReaderTFLite::capture_preview() {
+#ifdef USE_METER_READER_TFLITE_AUTOCONFIG
+  if (this->hold_) {
+    ESP_LOGW(TAG, "On hold; no preview now");
+    return;
+  }
+#endif
   this->request_preview_.store(true);
   this->flashlight_coord_.capture_preview_sequence([this]() {
     this->frame_state_.store(FrameState::REQUESTED);

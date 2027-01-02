@@ -39,6 +39,8 @@ class FlashlightCoordinator {
 
   // Helpers
   void capture_preview_sequence(std::function<void()> frame_request_callback);
+  /// Forgets the pending steps of a preview or of a forced reading, their switching off of the light included.
+  void cancel_manual_sequences();
   bool is_active() const { return this->scheduled_ || (this->controller_ && this->controller_->is_active()); }
 
   // Setters required for logic
@@ -72,6 +74,7 @@ class FlashlightCoordinator {
   void disable_flash() {}
   void force_inference(std::function<void()> frame_request_callback) {}
   void capture_preview_sequence(std::function<void()> frame_request_callback) {}
+  void cancel_manual_sequences() {}
   bool is_active() const { return false; }
   void set_request_frame_callback(std::function<void()> cb) {}
   void set_debug(bool debug) {}

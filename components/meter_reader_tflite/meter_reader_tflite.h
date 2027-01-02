@@ -146,8 +146,9 @@ class MeterReaderTFLite : public PollingComponent, public camera::CameraImageRea
 
 #ifdef USE_METER_READER_TFLITE_AUTOCONFIG
   // For the autoconfig, which moves the camera's window.
-  /// While on hold no reading starts; one in progress still ends.
-  void set_hold(bool hold) { this->hold_ = hold; }
+  /// While on hold no reading or preview starts, and the light is left to the caller; a reading in progress still
+  /// ends.
+  void set_hold(bool hold);
   bool is_busy() const;
   /// Read a camera window of this size from the next reading on: one zone per wheel, [[x1,y1,x2,y2],...], in the
   /// window turned clockwise by these degrees. Call it while the reader is not busy.

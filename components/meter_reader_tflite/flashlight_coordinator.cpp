@@ -145,6 +145,13 @@ void FlashlightCoordinator::capture_preview_sequence(std::function<void()> frame
   }
 }
 
+void FlashlightCoordinator::cancel_manual_sequences() {
+  if (!this->parent_)
+    return;
+  for (const char *name : {"force_flash_warmup", "force_flash_off", "preview_warmup", "preview_off"})
+    App.scheduler.cancel_timeout(this->parent_, name);
+}
+
 }  // namespace meter_reader_tflite
 }  // namespace esphome
 

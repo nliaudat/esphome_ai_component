@@ -481,6 +481,12 @@ bool MeterReaderTFLiteAutoconfig::locate_digits_() {
     return false;
   }
   this->digit_count_ = locator->locate(heat, box, this->digit_place_, this->digits_);
+  // The wheels were found on the decoded picture, which is a wide window shrunk: back to the window's pixels.
+  const int divisor = this->placement_.window_width / this->picture_.width;
+  for (int i = 0; i < this->digit_count_; i++) {
+    Zone &zone = this->digits_[i];
+    zone = {zone.x1 * divisor, zone.y1 * divisor, zone.x2 * divisor, zone.y2 * divisor};
+  }
   ESP_LOGD(TAG, "Found %d wheels", this->digit_count_);
   return true;
 }
