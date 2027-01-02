@@ -65,6 +65,8 @@ class ESP32CameraJPEGDecoder final : public camera::Decoder {
   camera::PixelFormat output_format_;
   /// Rotation in degrees, converted to the library's enum when the decoder opens.
   uint16_t rotation_degrees_;
+  /// Set when a buffer size was configured: the buffer is then never shrunk.
+  bool reserved_;
   /// Set when the decoder could not be opened, so every frame does not retry it.
   bool open_failed_{false};
 };

@@ -64,6 +64,8 @@ copied on 2026-12-10 and updated on 2027-01-02. The copies build on ESPHome **20
 - `camera_image/image.py`: the frame size comes from a local `_resolution_dimensions()`, as
   `esp32_camera.frame_size_dimensions()` is not in 2026.12.
 - `camera_image/camera_image.cpp`: the image callback is a lambda, as `bind_method()` is not in 2026.12.
+- `camera_decoder/esp32_camera_jpeg_decoder.cpp`: without a configured size, the output buffer also shrinks to
+  the frame, as the camera window of the autoconfig changes the frame size at runtime.
 - `tflite_http_runtime`: `README.md` is added.
 - `camera/camera.h`: `create_image_reader()` uses `std::make_unique` instead of `new`.
 - `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
