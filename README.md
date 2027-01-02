@@ -394,8 +394,7 @@ of a quarter turn is read at exactly 0, 90, 180 or 270 degrees.
 **Light the meter well, also for the search.** In dim light the search can draw loose crop zones, and the readings are
 then wrong or rejected by `value_validator`. Improve the light and press "Autoconfig" again.
 
-Full setup, options and failure messages: [AUTOCONFIG.md](./components/meter_reader_tflite/AUTOCONFIG.md), with
-[config_prokyber_s3_autoconfig.yaml](./config_prokyber_s3_autoconfig.yaml) for the search on the device.
+Full setup, options and failure messages: [AUTOCONFIG.md](./components/meter_reader_tflite/AUTOCONFIG.md).
 
 ### 3. Runtime Configuration (Home Assistant)
 

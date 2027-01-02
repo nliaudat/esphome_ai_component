@@ -83,8 +83,7 @@ For the search on the device, also:
 
 ## Search on the device
 
-A full configuration is in
-[config_prokyber_s3_autoconfig.yaml](../../config_prokyber_s3_autoconfig.yaml). The parts that matter:
+The parts that matter:
 
 ```yaml
 http_request:
