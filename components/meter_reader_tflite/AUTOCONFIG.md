@@ -49,6 +49,10 @@ meter_reader_tflite:
     api_key: !secret autoconfig_api_key
 ```
 
+A public server runs at `https://autoconfig-server-7kxkkhmjga-ew.a.run.app`, without a key. **It receives
+your meter's picture**, serial number and surroundings included, keeps it in memory only for the search, and
+promises no availability. Fair use: 10 searches an hour from one address and 200 a day in all.
+
 See [config_prokyber_s3_autoconfig_http.yaml](../../config_prokyber_s3_autoconfig_http.yaml).
 
 ## Requirements
@@ -105,7 +109,7 @@ frames, and replaces its `rotation`.
 | `finder_model_id` | A `tflite_http_runtime` with the finder of [meternet](https://github.com/nliaudat/meternet). |
 | `updown_model_id` | The same with the up/down model. |
 | `digitbox_model_id` | The same with the digit-box model. The three model ids, or `server_url`. |
-| `server_url`, `api_key` | A server that does the search instead. |
+| `server_url`, `api_key` | A server that does the search instead. Leave `api_key` out for a public server. |
 | `status` | Text sensor: the window and the number of wheels found, or why the last search failed. |
 
 Give the reader a `crop_zones_global` to see the zones found, and to correct them. A correction

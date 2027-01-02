@@ -185,8 +185,7 @@ meter_reader_tflite:
   # Runs at the first boot, on the find_counter action and on the button; the result is kept over a restart.
   autoconfig:
     id: ${id_prefix}_finder
-    server_url: http://192.168.1.10:5124  # tools/autoconfig_server
-    api_key: change-me
+    server_url: https://autoconfig-server-7kxkkhmjga-ew.a.run.app  # public, no key
     status:
       name: "Counter Finder"
   validator: ${id_prefix}_validator

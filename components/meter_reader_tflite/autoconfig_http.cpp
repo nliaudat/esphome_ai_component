@@ -26,7 +26,10 @@ ESPHOME_LOG_TAG(TAG, "meter_reader_tflite_autoconfig");
 
 // A free cloud host may take a minute to wake.
 static constexpr int SERVER_TIMEOUT_MS = 90000;
-static constexpr uint32_t SERVER_RETRY_MS = 60 * 1000;
+static constexpr uint32_t UNREACHED_RETRY_MS = 60 * 1000;
+// A server that answers with a failure is asked less often: a public one counts the searches.
+static constexpr uint32_t REFUSED_RETRY_MS = 10 * 60 * 1000;
+static constexpr uint32_t LIMITED_RETRY_MS = 60 * 60 * 1000;
 // Enough for TLS.
 static constexpr uint32_t TASK_STACK = 8192;
 // As for a search on the device.
@@ -44,7 +47,8 @@ void MeterReaderTFLiteAutoconfig::server_task_(void *arg) {
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (client != nullptr) {
     esp_http_client_set_header(client, "Content-Type", "image/jpeg");
-    esp_http_client_set_header(client, "X-Api-Key", call->api_key);
+    if (call->api_key[0] != '\0')
+      esp_http_client_set_header(client, "X-Api-Key", call->api_key);
     const int length = static_cast<int>(call->length);
     if (esp_http_client_open(client, length) == ESP_OK) {
       const char *data = reinterpret_cast<const char *>(call->jpeg.get());
@@ -112,7 +116,7 @@ void MeterReaderTFLiteAutoconfig::poll_server_() {
     });
     ESP_LOGW(TAG, "The server answered %d", status);
   }
-  this->fail_(reason.c_str(), SERVER_RETRY_MS);
+  this->fail_(reason.c_str(), status == 0 ? UNREACHED_RETRY_MS : status == 429 ? LIMITED_RETRY_MS : REFUSED_RETRY_MS);
 }
 
 bool MeterReaderTFLiteAutoconfig::read_answer_(const char *answer) {

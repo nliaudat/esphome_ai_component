@@ -21,6 +21,38 @@ Over plain `http`, the key and the picture cross your network unencrypted. Do no
 the internet: for a cloud host, use its `https` address. The picture shows your meter, with its serial
 number, and what is around it. The server stores nothing.
 
+## Run it on Google Cloud Run
+
+Do these once, yourself:
+
+1. In the [console](https://console.cloud.google.com/), create a project and link a billing account to it.
+   Cloud Run has a monthly [free tier](https://cloud.google.com/run/pricing); set a budget alert anyway,
+   which warns you but does not stop the charges.
+2. Install the CLI (`winget install Google.CloudSDK`), open a new terminal and run `gcloud auth login`.
+
+Then, with Docker running, from the repository's root:
+
+```powershell
+.\tools\autoconfig_server\deploy_cloud_run.ps1 -Project your-project-id
+```
+
+It prints the `https` address for `server_url`, and keeps the `api_key` in `tools/autoconfig_server/.env`.
+Add `-Public` to let anyone use the server without a key; `api_key` can then be left out of the device's
+configuration. A stranger who keeps the one instance busy uses up the free tier and you pay for the rest.
+Deploy again without `-Public` to ask for the key again.
+
+### Fair use of a public server
+
+With `-Public` the server takes 10 searches an hour from one address and 200 a day in all, then answers
+429 until time has passed; a device then waits an hour. `FAIR_USE_PER_HOUR` and `FAIR_USE_PER_DAY` change
+the limits. The counts are kept in memory, so a restart of the server forgets them. The limits bound the
+searches, not every request someone may throw at the address: keep the budget alert.
+
+Run it again to publish a change. After a successful deployment it deletes this service's older images,
+which would count towards Artifact Registry's storage; to go back, deploy an older commit again. The first request after a quiet time waits a few seconds for the
+server to start. Your meter's picture goes to Google's servers; the server keeps it in memory only and
+drops it after the search.
+
 ## API
 
 `POST /api/autoconfig` with the JPEG as the body (at most 2 MB and 1600x1200) and the key in

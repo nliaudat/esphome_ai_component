@@ -170,6 +170,16 @@ meter_reader_tflite:
   # collect_min_global_confidence: 0.9 # [Optional] Default: 0.90. Low confidence override for data collection (Average < Value). Prerequisite: data_collector.
   # collect_min_digit_confidence: 0.9 # [Optional] Default: 0.90. Low confidence override for data collection (Any Digit < Value). Prerequisite: data_collector.
 
+  # Optional: let a server find the counter and its wheels, instead of crop zones typed by hand.
+  # It needs an OV2640 with camera_resolution 1600x1200 (or 800x600) and no window: on the camera.
+  # THE PUBLIC SERVER RECEIVES YOUR METER'S PICTURE, serial number and surroundings included.
+  # It keeps it in memory only, for the search. Fair use: 10 searches an hour, 200 a day for everyone.
+  # No promise of availability. To run your own, see tools/autoconfig_server/README.md.
+  # autoconfig:
+    # server_url: https://autoconfig-server-7kxkkhmjga-ew.a.run.app
+    # status:
+      # name: "Counter finder"
+
   # debug: true
   debug_image: false # static embedded image (debug.jpg)
   debug_image_out_serial: false

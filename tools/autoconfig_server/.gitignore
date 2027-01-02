@@ -1,0 +1,3 @@
+# Holds the server's API key.
+.env
+__pycache__/

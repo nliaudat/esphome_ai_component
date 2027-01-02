@@ -81,6 +81,17 @@ def main() -> None:
     )
     print("read", found)
     assert [digit for digit, _ in found] == TRUTH
+    os.environ["PUBLIC"] = "1"
+    public = app.create_app().test_client()
+    # Past the key check: refused for what it sends.
+    assert public.post(url, data=b"not a picture").status_code == 400
+    os.environ["FAIR_USE_PER_HOUR"] = "2"
+    limited = app.create_app().test_client()
+    answers = [limited.post(url, data=b"x").status_code for _ in range(3)]
+    assert answers == [400, 400, 429], answers
+    # Another address has its own count.
+    other = {"REMOTE_ADDR": "192.0.2.1"}
+    assert limited.post(url, data=b"x", environ_base=other).status_code == 400
     print("OK")
 
 

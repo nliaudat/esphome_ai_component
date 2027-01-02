@@ -1,6 +1,6 @@
 """Prototype of the autoconfig server: one full camera picture in, the reader's settings as JSON out.
 
-POST /api/autoconfig with the JPEG as the body and the key in X-Api-Key. Nothing is stored.
+POST /api/autoconfig with the JPEG as the body and the key in X-Api-Key, unless PUBLIC=1 opens the server to all. Nothing is stored.
 """
 
 import hmac
@@ -8,6 +8,7 @@ import io
 import os
 from pathlib import Path
 import threading
+import time
 
 from ai_edge_litert.interpreter import Interpreter
 from flask import Flask, jsonify, request
@@ -26,6 +27,34 @@ CLOSE_UP_MIN, CLOSE_UP_MAX = 16, 2048
 MIN_ROTATION = 5.0
 MIN_DIGITS = 3
 MAX_PIXELS = 1600 * 1200
+
+
+class FairUse:
+    """Limits the searches of a public server, per address and in all. A restart forgets."""
+
+    def __init__(self, per_hour: int, per_day: int) -> None:
+        self.per_hour, self.per_day = per_hour, per_day
+        self.searches: list = []  # (time, address) of the last day
+        self.lock = threading.Lock()
+
+    def allows(self, address: str) -> bool:
+        with self.lock:
+            now = time.monotonic()
+            self.searches = [s for s in self.searches if now - s[0] < 86400]
+            mine = sum(a == address and now - t < 3600 for t, a in self.searches)
+            if mine >= self.per_hour or len(self.searches) >= self.per_day:
+                return False
+            self.searches.append((now, address))
+            return True
+
+
+def client_address() -> str:
+    # Cloud Run's front end adds the caller's address at the end of X-Forwarded-For; what stands before it
+    # is whatever the caller sent. Anywhere else the header is not to be trusted at all.
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded and "K_SERVICE" in os.environ:
+        return forwarded.rsplit(",", 1)[-1].strip()
+    return request.remote_addr or ""
 
 
 class SearchError(Exception):
@@ -148,9 +177,15 @@ class Search:
 
 def create_app(api_key: str | None = None) -> Flask:
     api_key = api_key or os.environ.get("API_KEY", "")
-    if not api_key:
-        raise RuntimeError("Set API_KEY: the server does not run without one")
+    # Open to all only when asked for: a forgotten key must not do it.
+    public = os.environ.get("PUBLIC") == "1"
+    if not api_key and not public:
+        raise RuntimeError("Set API_KEY, or PUBLIC=1 to answer anyone")
     search = Search()
+    fair_use = FairUse(
+        int(os.environ.get("FAIR_USE_PER_HOUR", "10")),
+        int(os.environ.get("FAIR_USE_PER_DAY", "200")),
+    )
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
@@ -163,20 +198,26 @@ def create_app(api_key: str | None = None) -> Flask:
 
     @app.post("/api/autoconfig")
     def autoconfig():
-        if not hmac.compare_digest(
+        if not public and not hmac.compare_digest(
             request.headers.get("X-Api-Key", "").encode(), api_key.encode()
         ):
             return reply(401, error="Wrong API key")
+        if public and not fair_use.allows(client_address()):
+            return reply(429, error="Fair use limit reached, try again later")
+        # The picture is held in memory only, and dropped before the answer leaves.
         try:
-            image = Image.open(io.BytesIO(request.get_data()), formats=["JPEG"])
-            if image.width * image.height > MAX_PIXELS:
-                return reply(413, error="The picture is too large")
-            frame = image.convert("RGB")
+            body = io.BytesIO(request.get_data(cache=False))
+            with body, Image.open(body, formats=["JPEG"]) as image:
+                if image.width * image.height > MAX_PIXELS:
+                    return reply(413, error="The picture is too large")
+                frame = image.convert("RGB")
         except OSError:
             return reply(400, error="Not a JPEG")
         try:
             return reply(200, **search(frame))
         except SearchError as error:
             return reply(422, error=str(error))
+        finally:
+            frame.close()
 
     return app

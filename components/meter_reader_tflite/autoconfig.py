@@ -75,8 +75,6 @@ def _validate_mode(config: ConfigType) -> ConfigType:
     if CONF_SERVER_URL in config:
         if extra := [key for key in MODEL_SHAPES if key in config]:
             raise cv.Invalid("The server has its own models", path=[extra[0]])
-        if CONF_API_KEY not in config:
-            raise cv.Invalid(f"{CONF_SERVER_URL} needs {CONF_API_KEY}")
         return config
     if CONF_API_KEY in config:
         raise cv.Invalid(f"{CONF_API_KEY} is only used with {CONF_SERVER_URL}")
@@ -167,7 +165,9 @@ def final_validate(config: ConfigType, reader: ConfigType) -> None:
     config[CONF_WIDTH], config[CONF_HEIGHT] = width, height
 
 
-async def to_code(config: ConfigType, reader: ConfigType, reader_var: cg.MockObj) -> None:
+async def to_code(
+    config: ConfigType, reader: ConfigType, reader_var: cg.MockObj
+) -> None:
     """Create the autoconfig of a reader."""
     cg.add_define("USE_METER_READER_TFLITE_AUTOCONFIG")
     # Compiles set_window() and reset_window() of the camera.
@@ -184,7 +184,8 @@ async def to_code(config: ConfigType, reader: ConfigType, reader_var: cg.MockObj
         # For an https address.
         esp32.add_idf_sdkconfig_option("CONFIG_MBEDTLS_CERTIFICATE_BUNDLE", True)
         url = config[CONF_SERVER_URL].rstrip("/") + "/api/autoconfig"
-        cg.add(var.set_server(url, config[CONF_API_KEY]))
+        # Without a key for a public server.
+        cg.add(var.set_server(url, config.get(CONF_API_KEY, "")))
     else:
         cg.add(
             var.set_finder_model(await cg.get_variable(config[CONF_FINDER_MODEL_ID]))
