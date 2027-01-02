@@ -146,7 +146,7 @@ value_validator:
 
 meter_reader_tflite:
   id: ${id_prefix}_meter_reader
-  # validator: ${id_prefix}_validator
+  validator: ${id_prefix}_validator
   confidence_threshold: 0.99 # Only if validator is disabled
   camera_id: ${id_prefix}_espcam
   decoder_id: ${id_prefix}_decoder
