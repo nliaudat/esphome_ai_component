@@ -482,7 +482,7 @@ bool MeterReaderTFLiteAutoconfig::locate_digits_() {
   }
   this->digit_count_ = locator->locate(heat, box, this->digit_place_, this->digits_);
   // The wheels were found on the decoded picture, which is a wide window shrunk: back to the window's pixels.
-  const int divisor = this->placement_.window_width / this->picture_.width;
+  const int divisor = decode_divisor(this->placement_.window_width, this->placement_.window_height);
   for (int i = 0; i < this->digit_count_; i++) {
     Zone &zone = this->digits_[i];
     zone = {zone.x1 * divisor, zone.y1 * divisor, zone.x2 * divisor, zone.y2 * divisor};
