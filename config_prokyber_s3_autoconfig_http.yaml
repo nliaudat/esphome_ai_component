@@ -86,7 +86,7 @@ tflite_micro_runtime:
     model: "models/digit_recognizer_v43_quantized_integer_quant_uint8.tflite" #new 26.12.2026
     compressed: true
     debug: false
-    
+
 # espdl_image:
   # - id: ${id_prefix}_model
     # model: "models/digit_recognizer_v43_esp32s3.espdl"
@@ -300,8 +300,13 @@ meter_reader_tflite:
 #       # Algorithm Selection (optional, default: radial_profile)
       # detection_algorithm: radial_profile # Options: radial_profile, hough_transform, template_match, legacy, auto
 
-web_server: # needed if generate_preview: true + !include camera_webserver.yaml +
-  port: 80
+# Off: it has no password, and anyone on the network could press "Autoconfig". To use it, e.g. for
+# generate_preview: true, uncomment it together with an auth: of your own.
+# web_server:
+  # port: 80
+  # auth:
+    # username: !secret web_server_username
+    # password: !secret web_server_password
 
 packages:
   # Board Configuration (Mutually Exclusive)
