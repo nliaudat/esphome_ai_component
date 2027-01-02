@@ -39,7 +39,7 @@ static constexpr uint8_t LOOKS = 3;
 static constexpr int CUT_WIDTH = 320;
 static constexpr int CUT_HEIGHT = 48;
 static constexpr size_t JPEG_ALIGNMENT = 16;
-// A counter tilted by less than this is read as it is.
+// A counter tilted by less than this from a quarter turn, none included, is read at that quarter turn.
 static constexpr float MIN_ROTATION = 5.0f;
 // A search needs more PSRAM than a chip of 4 MB has; this is a little under what one of 8 MB offers.
 static constexpr size_t MIN_PSRAM = 7 * 1024 * 1024;
@@ -416,8 +416,10 @@ void MeterReaderTFLiteAutoconfig::on_model_end(bool succeeded) {
     return;
   }
   // The window was placed around the tilted counter, so it still holds all of it.
-  if (std::fabs(placement.rotation) < MIN_ROTATION)
-    placement.rotation = 0.0f;
+  // The same near a quarter turn, which is then done exactly, by the decoder.
+  const float quarter = std::round(placement.rotation / 90.0f) * 90.0f;
+  if (std::fabs(placement.rotation - quarter) < MIN_ROTATION)
+    placement.rotation = quarter;
   this->apply_(placement);
 }
 

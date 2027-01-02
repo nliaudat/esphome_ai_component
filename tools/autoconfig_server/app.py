@@ -161,8 +161,9 @@ class Search:
             if placed is None:
                 raise SearchError("The counter is not within the frame")
             left, top, wide, high, rotation = placed
-            if abs(rotation) < MIN_ROTATION:
-                rotation = 0.0
+            quarter = steps.lround(rotation / 90.0) * 90.0
+            if abs(rotation - quarter) < MIN_ROTATION:
+                rotation = float(quarter)
             window = frame.crop((left, top, left + wide, top + high))
             zones = self.digit_zones(np.asarray(window), rotation)
         if len(zones) < MIN_DIGITS:

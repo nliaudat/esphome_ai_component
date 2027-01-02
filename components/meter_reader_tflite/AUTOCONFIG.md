@@ -38,8 +38,9 @@ is the model's box for that wheel, unchanged. Here in green:
 
 ![One zone per wheel](images/window_zones.png)
 
-**4. The reader takes over** with the window, the rotation and the zones. A tilt under 5 degrees either way
-is ignored: nothing is rotated.
+**4. The reader takes over** with the window, the rotation and the zones. A tilt within 5 degrees of a
+quarter turn is taken as that quarter turn: nothing is rotated near 0, and exactly 90, 180 or 270 degrees near
+those.
 
 During a search:
 
