@@ -44,7 +44,8 @@ class JpegBuffer final : public camera::Buffer {
 /// Baseline JPEG only: esp_new_jpeg does not decode progressive images.
 class ESP32CameraJPEGDecoder final : public camera::Decoder {
  public:
-  /// A non-zero `preallocate` reserves the output buffer at construction, so no frame up to that size allocates.
+  /// A non-zero `preallocate` reserves the output buffer at construction, so no frame up to that size allocates;
+  /// it only grows. With 0 the buffer follows the size of each frame, larger or smaller.
   ESP32CameraJPEGDecoder(camera::PixelFormat output_format, uint16_t rotation, size_t preallocate);
   ~ESP32CameraJPEGDecoder() override;
 
