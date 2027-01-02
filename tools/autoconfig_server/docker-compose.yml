@@ -1,0 +1,12 @@
+services:
+  autoconfig-server:
+    build:
+      context: ../..
+      dockerfile: tools/autoconfig_server/Dockerfile
+    container_name: esphome-autoconfig-server
+    restart: unless-stopped
+    ports:
+      - "5124:5124"
+    environment:
+      # Set it in a .env file next to this one, or in the shell. The server does not start without it.
+      - API_KEY=${API_KEY:?set API_KEY}
