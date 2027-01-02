@@ -1,0 +1,63 @@
+# Sample: a model downloaded into PSRAM only while it is needed, on tflite_http_runtime
+# (esphome/esphome#24957). Press "Run Downloaded Model" to download, run and free it.
+
+substitutions:
+  name: sample-http-model
+  friendly_name: "Sample HTTP Model"
+  id_prefix: htm
+
+  revision: "0.1"
+  esphome_min_version: "2026.12.0"
+
+  # time
+  TZ: Europe/Zurich  # timezone
+  reboot_days_of_week: MON
+  reboot_hours: 5
+  reboot_minutes: 0
+  reboot_seconds: 0
+
+logger:
+
+external_components: !include tflite_internal_components.yaml
+
+http_request:
+
+tflite_http_runtime:
+  - id: ${id_prefix}_model
+    # AnomalyNet fp32, see config_sample_tabular_anomaly.yaml: float32 [1, 32] in,
+    # float32 [1, 2] out (logits normal, anomaly).
+    url: https://github.com/nliaudat/esphome_ai_component/blob/main/samples/models/anomalynet_fp32.tflite
+    # The same file on the build machine. The device rejects a download whose CRC32 differs.
+    file: samples/models/anomalynet_fp32.tflite
+    on_result:
+      - lambda: |-
+          const float *logits = reinterpret_cast<const float *>(id(${id_prefix}_model).output_tensor(0)->data.raw);
+          ESP_LOGI("http_model", "normal %.3f, anomaly %.3f", logits[0], logits[1]);
+
+button:
+  - platform: template
+    name: Run Downloaded Model
+    on_press:
+      - tflite_http_runtime.run:
+          id: ${id_prefix}_model
+          # A constant window of 50 C, which the model reads as (celsius - 50) / 20.
+          data: |-
+            static const float WINDOW[32] = {};
+            return {reinterpret_cast<const uint8_t *>(WINDOW), sizeof(WINDOW)};
+          on_error:
+            - logger.log: "Model run failed"
+
+packages:
+  # Board with PSRAM
+  - !include boards/board_freenove_esp32-s3-n8r8.yaml
+
+  # network choice
+  - !include wifi.yaml
+  # - !include lan.yaml # only for AI-On-The-Edge-Cam_Esp32-S3.yaml + wifi must be disabled
+
+  # others
+  - !include globals.yaml
+  - !include switch_others.yaml
+  - !include sensor_others.yaml
+  - !include logger.yaml
+  - !include time.yaml
