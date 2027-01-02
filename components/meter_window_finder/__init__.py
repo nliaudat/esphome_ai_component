@@ -45,10 +45,13 @@ DEPENDENCIES = [
     "meter_window_reader",
     "network",
     "psram",
-    "tflite_http_runtime",
 ]
+# tflite_http_runtime is not listed: the model ids below require it, and the autoconfig of meter_reader_tflite auto-loads
+# this component, without an entry, also when a server does its search and no model runs on the device.
 # The reader looks for the finder that sets it up, in a list; one camera has one window.
 MULTI_CONF = True
+# the autoconfig of meter_reader_tflite auto-loads this component for counter_finder.h, without an entry.
+MULTI_CONF_NO_DEFAULT = True
 
 CONF_FINDER_MODEL_ID = "finder_model_id"
 CONF_UPDOWN_MODEL_ID = "updown_model_id"
