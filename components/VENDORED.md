@@ -33,7 +33,7 @@ copied on 2026-12-10 and updated on 2027-01-02. The copies build on ESPHome **20
 | `tflite_ctc` | [#23384](https://github.com/esphome/esphome/pull/23384) | `94af1f64f5a6` |
 | `tflite_text` | [#23386](https://github.com/esphome/esphome/pull/23386) | `7b1278f97d84` |
 | `camera`, `camera_encoder`, `camera_image` | [#22766](https://github.com/esphome/esphome/pull/22766) | `148f279693a1` |
-| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `5f97d0c42691` |
+| `camera_decoder` | [#22767](https://github.com/esphome/esphome/pull/22767) | `a8fc4b574b00` |
 | `gauge_needle_detector` | [#22985](https://github.com/esphome/esphome/pull/22985) | `1f5c7494dbb9` |
 | `analog_gauge_reader` | [#22989](https://github.com/esphome/esphome/pull/22989) | `3d7018ce90c0` |
 | `seven_segment_ocr` | [#22999](https://github.com/esphome/esphome/pull/22999) | `3d40ff8e8674` |
@@ -64,8 +64,6 @@ copied on 2026-12-10 and updated on 2027-01-02. The copies build on ESPHome **20
 - `camera_image/image.py`: the frame size comes from a local `_resolution_dimensions()`, as
   `esp32_camera.frame_size_dimensions()` is not in 2026.12.
 - `camera_image/camera_image.cpp`: the image callback is a lambda, as `bind_method()` is not in 2026.12.
-- `camera_decoder/esp32_camera_jpeg_decoder.cpp`: without a configured size, the output buffer also shrinks to
-  the frame, as the camera window of the autoconfig changes the frame size at runtime.
 - `tflite_http_runtime`: `README.md` is added.
 - `camera/camera.h`: `create_image_reader()` uses `std::make_unique` instead of `new`.
 - `tflite_forecast`: `CONF_HOURS`, `CONF_OUTPUTS`, `CONF_TARGET` and `CONF_VALUE` are defined in
