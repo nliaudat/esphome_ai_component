@@ -39,7 +39,7 @@ The repository allows you to use specific components based on your needs:
 
 | Component | Description |
 |-----------|-------------|
-| **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. |
+| **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. An optional [`autoconfig:`](./components/meter_reader_tflite/AUTOCONFIG.md) block finds the crop zones by itself (alpha). |
 | **[espdl_image](./components/espdl_runtime)** | Runs ESP-DL (`.espdl`) models for `meter_reader_tflite` (`model:`). Alpha. |
 | **[ssocr_reader_runner](./components/ssocr_reader_runner)** | Seven-segment OCR reader on the upstream `camera_decoder` + `seven_segment_ocr`, with `value_validator` and `flash_light_controller` support. Reads digital displays without AI. |
 | **[ssocr_reader_legacy](./components/ssocr_reader_legacy)** | The original self-contained SSOCR reader (bundled algorithm and `esp32_camera_utils` decoding). Kept for existing configurations. |
@@ -330,6 +330,29 @@ meter_window_reader:
 ```
 
 Setting the zone, options and accuracy: [meter_window_reader](./components/meter_window_reader/README.md).
+
+#### Autoconfig: no crop zones to measure (TFLite, Alpha)
+
+For the digit-by-digit reader, `meter_reader_tflite`. An `autoconfig:` block finds the counter in the whole camera
+picture, sets the camera's window around it, and gives the reader one crop zone per wheel. It has been tried on one
+water meter.
+
+![One zone per wheel, found by the autoconfig](./components/meter_reader_tflite/images/window_zones.png)
+
+```yaml
+meter_reader_tflite:
+  camera_id: my_camera
+  # ... model and the rest of the reader
+  autoconfig:
+    finder_model_id: my_finder_model       # three tflite_http_runtime models, downloaded for a search only
+    updown_model_id: my_updown_model
+    digitbox_model_id: my_digitbox_model
+```
+
+The search runs on an ESP32-S3 with 8 MB of PSRAM and an OV2640 without a `window:`. It can also run on a
+[server](./tools/autoconfig_server/README.md) that receives the meter's picture (prototype). Full setup, options and
+failure messages: [AUTOCONFIG.md](./components/meter_reader_tflite/AUTOCONFIG.md), with
+[config_prokyber_s3_autoconfig.yaml](./config_prokyber_s3_autoconfig.yaml).
 
 ### 3. Runtime Configuration (Home Assistant)
 
