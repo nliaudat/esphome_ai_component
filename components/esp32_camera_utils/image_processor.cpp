@@ -491,6 +491,10 @@ ImageProcessor::ImageProcessor(const ImageProcessorConfig &config) : config_(con
     ESP_LOGE(TAG, "  Camera: %dx%d, Format: %s", this->config_.camera_width, this->config_.camera_height,
              this->config_.pixel_format.c_str());
   }
+  // In [0, 360): the quarter turns are compared with 90 and 270, which -90 has to match too.
+  this->config_.rotation = std::fmod(this->config_.rotation, 360.0f);
+  if (this->config_.rotation < 0.0f)
+    this->config_.rotation += 360.0f;
 
 #ifdef USE_CAMERA_ROTATOR
   if (this->config_.rotation != ROTATION_0) {

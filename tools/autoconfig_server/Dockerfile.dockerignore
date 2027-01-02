@@ -1,0 +1,6 @@
+# Only what the Dockerfile copies is sent to the build.
+*
+!tools/autoconfig_server/app.py
+!tools/autoconfig_server/search.py
+!tools/autoconfig_server/requirements.txt
+!samples/models/meternet_*.tflite

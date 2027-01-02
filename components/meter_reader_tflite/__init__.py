@@ -71,13 +71,30 @@ if CORE.target_platform == "esp32":
     # translation units regardless of which optional features the user configures.
     # (`globals` is only needed when `crop_zones_global` is used; it is referenced
     # through an ID, so the user's own globals entry loads it.)
-    AUTO_LOAD = ["esp32_camera_utils", "sensor", "text_sensor", "button", "light"]
+    _AUTO_LOAD = ["esp32_camera_utils", "sensor", "text_sensor", "button", "light"]
     # flash_light_controller and data_collector are optional; not added to DEPENDENCIES here
 else:
     # On host, we mock utils and remove esp32 check. The TFLite runtime only
     # validates on ESP32 (cv.only_on_esp32), so it cannot be a dependency here.
     DEPENDENCIES = []
-    AUTO_LOAD = ["sensor", "text_sensor", "button", "light"]
+    _AUTO_LOAD = ["sensor", "text_sensor", "button", "light"]
+
+CONF_AUTOCONFIG = "autoconfig"
+
+
+def AUTO_LOAD(config):
+    if not config or CONF_AUTOCONFIG not in config:
+        return _AUTO_LOAD
+    from . import autoconfig
+
+    return _AUTO_LOAD + autoconfig.auto_load(config[CONF_AUTOCONFIG])
+
+
+def _autoconfig_schema(value):
+    from . import autoconfig
+
+    return autoconfig.SCHEMA(value)
+
 
 CONF_CAMERA_ID = "camera_id"
 CONF_DECODER_ID = "decoder_id"
@@ -177,6 +194,8 @@ CONFIG_SCHEMA = cv.Schema(
             min=0.0, max=1.0
         ),
         cv.Optional(CONF_CROP_ZONES): cv.use_id(globals.GlobalsComponent),
+        # Finds the counter and its wheels, and sets the window, the rotation and the zones (AUTOCONFIG.md).
+        cv.Optional(CONF_AUTOCONFIG): _autoconfig_schema,
         cv.Optional(CONF_FRAME_REQUEST_TIMEOUT, default=15000): cv.int_range(
             min=1000, max=60000
         ),
@@ -270,6 +289,11 @@ def _final_validate(config):
     # lock. An on_result automation on the same runtime breaks that: a pending
     # result makes the next digits of the batch fail, and an automation that
     # unloads the model would wait on the lock the batch holds.
+    if CONF_AUTOCONFIG in config:
+        from . import autoconfig
+
+        with cv.prepend_path(CONF_AUTOCONFIG):
+            autoconfig.final_validate(config[CONF_AUTOCONFIG], config)
     full_config = fv.full_config.get()
     id_path = full_config.get_path_for_id(config[CONF_MODEL])
     model_type = full_config.get_config_for_path(id_path).type
@@ -627,3 +651,8 @@ async def to_code(config):
     if CONF_RELOAD_BUTTON in config:
         b = await cg.get_variable(config[CONF_RELOAD_BUTTON])
         cg.add(var.set_reload_button(b))
+
+    if CONF_AUTOCONFIG in config:
+        from . import autoconfig
+
+        await autoconfig.to_code(config[CONF_AUTOCONFIG], config, var)

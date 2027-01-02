@@ -59,6 +59,8 @@ AUTO_LOAD = [
 ]
 DEPENDENCIES = ["esp32_camera", "psram"]
 MULTI_CONF = True
+# the autoconfig of meter_reader_tflite auto-loads this component for window_cut.h, without an entry.
+MULTI_CONF_NO_DEFAULT = True
 
 CONF_CAMERA_ID = "camera_id"
 CONF_CONFIDENCE = "confidence"

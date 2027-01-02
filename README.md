@@ -15,6 +15,18 @@ This project provides a robust, modular framework for running TensorFlow Lite Mi
 
 **New in v2.0:** The project has been refactored into modular components for better maintainability and reusability, and the components are committed to ESPHome (see the upstream PRs [#21282–#21288, #23037 and #23267](https://github.com/esphome/esphome/pulls?q=is%3Apr+author%3Anliaudat)).
 
+### 🆕 Highlight: `meter_reader_tflite` sets itself up
+
+The new [`autoconfig:`](./components/meter_reader_tflite/AUTOCONFIG.md) block (alpha) finds the counter and each of its
+wheels, then sets the camera window, the rotation and the crop zones. Nothing to measure: press "Autoconfig".
+
+*   **On a server** (`server_url`): for any board with PSRAM, the classic ESP32-CAM included. The board sends one picture
+    over HTTP(S) to the public server or to [your own](./tools/autoconfig_server/README.md), and downloads no search model.
+*   **On the device**: for an ESP32-S3 with 8 MB of PSRAM. The picture never leaves the board.
+
+Start with [config.yaml](./config.yaml), and read [how it works](#autoconfig-no-crop-zones-to-measure-tflite-alpha)
+(the public server receives your meter's picture).
+
 ### 🎯 Core Value Proposition
 **"Turn any ESP32 Camera into a privacy-first, offline AI Meter Reader for ESPHome."**
 Unlike other solutions that are standalone firmwares, this is a **native ESPHome component**, meaning you get all the power of the ESPHome ecosystem combined with edge AI:
@@ -39,7 +51,7 @@ The repository allows you to use specific components based on your needs:
 
 | Component | Description |
 |-----------|-------------|
-| **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. |
+| **[meter_reader_tflite](./components/meter_reader_tflite)** | AI-powered meter reader using TensorFlow Lite models. Orchestrates capture, inference, and reporting for digital meters. An optional [`autoconfig:`](./components/meter_reader_tflite/AUTOCONFIG.md) block finds the crop zones by itself (alpha). |
 | **[espdl_image](./components/espdl_runtime)** | Runs ESP-DL (`.espdl`) models for `meter_reader_tflite` (`model:`). Alpha. |
 | **[ssocr_reader_runner](./components/ssocr_reader_runner)** | Seven-segment OCR reader on the upstream `camera_decoder` + `seven_segment_ocr`, with `value_validator` and `flash_light_controller` support. Reads digital displays without AI. |
 | **[ssocr_reader_legacy](./components/ssocr_reader_legacy)** | The original self-contained SSOCR reader (bundled algorithm and `esp32_camera_utils` decoding). Kept for existing configurations. |
@@ -139,6 +151,15 @@ To update the copies from their pull requests, run `python tools/sync_esphome.py
 pip install esphome
 esphome compile config.yaml
 ```
+
+[config.yaml](./config.yaml) reads a meter on a Freenove ESP32-S3 with nothing to measure: a server finds the
+counter and its wheels ([autoconfig](#autoconfig-no-crop-zones-to-measure-tflite-alpha)). Flash it, point the camera
+at the meter and press "Autoconfig". It asks for ESPHome **2027.01.0** (built here with 2027.1.0-dev), and needs your
+Wi-Fi entries in `secrets.yaml`.
+
+> [!WARNING]
+> By default the public server receives your meter's picture, serial number and surroundings included. To keep it at
+> home, run [your own server](./tools/autoconfig_server/README.md) or use the search on the device.
 
 ### 1. Installation
 
@@ -331,6 +352,50 @@ meter_window_reader:
 
 Setting the zone, options and accuracy: [meter_window_reader](./components/meter_window_reader/README.md).
 
+#### Autoconfig: no crop zones to measure (TFLite, Alpha)
+
+For the digit-by-digit reader, `meter_reader_tflite`. An `autoconfig:` block finds the counter in the whole camera
+picture, sets the camera's window around it, and gives the reader one crop zone per wheel. It has been tried on one
+water meter.
+
+![One zone per wheel, found by the autoconfig](./components/meter_reader_tflite/images/window_zones.png)
+
+The search runs in one of two places; reading the meter always runs on the device.
+
+**On a server** (the default of [config.yaml](./config.yaml)), for any board with PSRAM. It has been tried on an
+ESP32-S3 and on a classic ESP32 (AI-Thinker ESP32-CAM).
+
+```yaml
+meter_reader_tflite:
+  camera_id: my_camera
+  # ... model and the rest of the reader
+  autoconfig:
+    server_url: https://autoconfig-server-7kxkkhmjga-ew.a.run.app   # or your own
+```
+
+The public server has a fair-use limit (10 searches an hour from one address, 200 a day in all) and no promise of
+availability. [Run your own](./tools/autoconfig_server/README.md) with Docker or on Cloud Run.
+
+**On the device**, for an ESP32-S3 with 8 MB of PSRAM. The picture stays at home.
+
+```yaml
+meter_reader_tflite:
+  camera_id: my_camera
+  # ... model and the rest of the reader
+  autoconfig:
+    finder_model_id: my_finder_model       # three tflite_http_runtime models, downloaded for a search only
+    updown_model_id: my_updown_model
+    digitbox_model_id: my_digitbox_model
+```
+
+Both need an OV2640 with `resolution: 1600x1200` (or `800x600`) and no `window:`. A counter tilted within 5 degrees
+of a quarter turn is read at exactly 0, 90, 180 or 270 degrees.
+
+**Light the meter well, also for the search.** In dim light the search can draw loose crop zones, and the readings are
+then wrong or rejected by `value_validator`. Improve the light and press "Autoconfig" again.
+
+Full setup, options and failure messages: [AUTOCONFIG.md](./components/meter_reader_tflite/AUTOCONFIG.md).
+
 ### 3. Runtime Configuration (Home Assistant)
 
 Most parameters are now exposed to Home Assistant for real-time adjustment without recompiling:
@@ -349,7 +414,7 @@ The configurations at the repository root exercise the components together. The 
 
 | Configuration | What it tests |
 |---|---|
-| [config.yaml](./config.yaml) | `meter_reader_tflite` decoding through `camera_decoder` ([#22767](https://github.com/esphome/esphome/pull/22767)), with `tflite_camera` ([#23211](https://github.com/esphome/esphome/pull/23211)) running beside it. Needs `datacollector_api_key` in `secrets.yaml`. |
+| [config.yaml](./config.yaml) | `meter_reader_tflite` with the server [autoconfig](#autoconfig-no-crop-zones-to-measure-tflite-alpha), `camera_decoder` ([#22767](https://github.com/esphome/esphome/pull/22767)), `value_validator` and a flash light. Search on the device and hand-typed zones are commented out in it. |
 | [config_analog_gauge_reader_test.yaml](./config_analog_gauge_reader_test.yaml) | `meter_reader_tflite` and the upstream `analog_gauge_reader` ([#22989](https://github.com/esphome/esphome/pull/22989)) |
 | [config_ssocr_test.yaml](./config_ssocr_test.yaml) | The upstream `ssocr_reader` ([#23000](https://github.com/esphome/esphome/pull/23000)) |
 | [config_audio_test.yaml](./config_audio_test.yaml) | Audio: wake word detection with `tflite_audio` ([#23115](https://github.com/esphome/esphome/pull/23115)) |
@@ -401,6 +466,10 @@ tflite_micro_runtime:
 meter_reader_tflite:
   debug: true
 ```
+
+**❌ Wrong readings after an autoconfig**
+- **Cause**: Too little light, often with crop zones much larger than the digits.
+- **Solution**: Check the camera picture while the flash is on, improve the light, then press "Autoconfig" again.
 
 **❌ Every image produces the same reading (e.g. `88888` or `00000`)**
 - **Cause**: The ESP-NN optimized kernels shipped with `esp-nn` < 1.4.0 had correctness bugs on ESP32-S3 (3x3 conv im2col, depthwise conv, fully-connected, MEAN, softmax), which made some quantized uint8 digit models return a constant class ([issue #196](https://github.com/nliaudat/esphome_ai_component/issues/196)).

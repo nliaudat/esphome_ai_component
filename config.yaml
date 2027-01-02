@@ -1,3 +1,16 @@
+# Reads a meter with meter_reader_tflite. Out of the box, a server finds the counter and its wheels
+# (autoconfig): flash, point the camera at the meter, and press "Autoconfig". Nothing to measure.
+# See components/meter_reader_tflite/AUTOCONFIG.md.
+#
+# WARNING: the public server receives your meter's picture, serial number and surroundings included.
+#
+# Choose how the crop zones are found. Each case names the blocks to change, all marked [CASE x]:
+#   [CASE A] autoconfig on a server (default). Any board with PSRAM.
+#   [CASE B] autoconfig on the device: the picture stays at home. ESP32-S3 with 8 MB of PSRAM only.
+#            Comment out [CASE A], uncomment [CASE B].
+#   [CASE C] crop zones, rotation and resolution typed by hand. Comment out [CASE A] (the autoconfig
+#            block and its button), uncomment [CASE C].
+# Finding the counter's window only, and reading it as a whole: see config_sample_meter_window*.yaml.
 
 # for flashing : press boot button for 2-3 seconds before the serial connection initialize
 # After OTA update, the EN (reset) button must be pressed to run firmware
@@ -8,20 +21,23 @@ external_components: !include tflite_internal_components.yaml
 ############## General configuration
 
 substitutions:
-  camera_resolution: 640x480
-  camera_width: "640" # must match camera_resolution
-  camera_height: "480"
+  # [CASE A] [CASE B] The whole picture: the autoconfig sets the camera window around the counter.
+  camera_resolution: 1600x1200 # or 800x600, with an OV2640
+  camera_width: "1600" # must match camera_resolution
+  camera_height: "1200"
+  # [CASE C]
+  # camera_resolution: 640x480
+  # camera_width: "640"
+  # camera_height: "480"
   camera_pixel_format: "JPEG"
 
   name: esp-cam-freenove #no special caracters
-  friendly_name: "esp_cam_freenove"
-  id_prefix: "esp_cam_freenove" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
-  # name: esp-cam-2mb #no special caracters
-  # friendly_name: "esp-cam-2mb"
-  # id_prefix: "esp_cam_2mb" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
+  friendly_name: "esp-meter-reader"
+  id_prefix: "esp_meter_reader" #if you have more than one board, it could be usefull to remane all the "id:prefix_xxxx" with a decicaded prefix
 
-  revision: "1.3"
-  esphome_min_version: "2026.12.0"
+
+  revision: "1.4"
+  esphome_min_version: "2027.01.0"
 
   # Board Selection (s3_cam, aithinker)
   # board_variant: s3_cam
@@ -37,8 +53,8 @@ substitutions:
   # camera_resolution: 640x480 #800x600 #640x480 #https://esphome.io/components/esp32_camera.html
   # camera_jpeg_quality: 10 # From 10 (best) to 63 (worst). | Must be 0 if non JPEG
   camera_jpeg_quality: 10
-  # camera_max_framerate: 1fps
-  camera_max_framerate: 5fps # Increased for performance testing
+  camera_max_framerate: 1fps
+  # camera_max_framerate: 5fps # [CASE C] for performance testing
   camera_idle_framerate: 0.2fps
 
   #time
@@ -53,14 +69,6 @@ preferences:
 
 ota:
   - platform: esphome
-    # on_begin:
-      # then:
-        # - lambda: |-
-            # ESP_LOGI("ota", "Preparing for OTA: Pausing AI & Analog Gauge Reader...");
-            # // id(${id_prefix}_meter_reader).set_pause_processing(true);
-            # id(${id_prefix}_analog_gauge_reader).set_pause_processing(true);
-            # // Ensure flash is off
-            # id(${id_prefix}_flash_controller).disable_flash();
 
 safe_mode:
 
@@ -74,15 +82,17 @@ globals:
   - id: ${id_prefix}_crop_zones
     type: std::string
     max_restore_data_length: 254
+    # [CASE A] [CASE B] No initial value: the autoconfig writes one zone per wheel here.
+    # [CASE C] one zone per digit, as [x1,y1,x2,y2]:
     # initial_value: "\"[]\""
 
     # debug config
-    initial_value: '"[[446,20,490,114]]"' #'"[[92,4,139,90],[179,3,222,87],[272,2,318,90],[357,7,407,90],[446,3,491,92]]"'
+    # initial_value: '"[[446,20,490,114]]"' #'"[[92,4,139,90],[179,3,222,87],[272,2,318,90],[357,7,407,90],[446,3,491,92]]"'
     #Note: The outer quotes are escaped with single quotes + double quotes ("...")
 
 tflite_micro_runtime:
   id: ${id_prefix}_tflite
-  model: "models/digit_recognizer_v46_quantized_integer_quant_uint8.tflite"
+  model: "models/digit_recognizer_v43_quantized_integer_quant_uint8.tflite"
   compressed: true  # zlib in flash, inflated into RAM while loaded
   debug: true
 
@@ -90,101 +100,102 @@ tflite_micro_runtime:
   # - id: ${id_prefix}_espdl
     # model: "models/digit_recognizer_v43_esp32.espdl"
 
-# JPEG decoder of the new camera components (esphome/esphome#22767), added under
-# `packages:`. Remove it and `decoder_id` below to use the built-in decode.
+# JPEG decoder of the new camera components (esphome/esphome#22767). Its buffer takes the size of the
+# pictures, and follows the camera window. Quarter-turn rotations use the built-in decode.
+# Remove it and `decoder_id` below to always use the built-in decode.
 camera_decoder:
   id: ${id_prefix}_decoder
   output_type: RGB888
-  width: ${camera_width} # reserve the output buffer at boot
-  height: ${camera_height}
 
-# Test of tflite_camera (esphome/esphome#23211): a model on the whole camera frame,
-# with its own decoder. The digit model only exercises the pipeline here; its
-# answer for a full frame is not a meter reading.
-# tflite_camera:
-  # - id: ${id_prefix}_camera_model
-    # camera_id: ${id_prefix}_espcam
-    # model: "models/digit_recognizer_v24_quantized_integer_quant_uint8.tflite"
-    # compressed: true
-    # decoder_id: ${id_prefix}_camera_result
-    # min_interval: 60s
-    # on_result:
-      # - sensor.template.publish:
-          # id: ${id_prefix}_tflite_camera_class
-          # state: !lambda return id(${id_prefix}_camera_result).result().value;
-      # - sensor.template.publish:
-          # id: ${id_prefix}_tflite_camera_confidence
-          # state: !lambda return id(${id_prefix}_camera_result).result().confidence;
+# Light for the reading and for the autoconfig, which keeps it on during the whole search.
+# Comment out, and `flash_light_controller:` below, if your meter is always well lit.
+flash_light_controller:
+  id: ${id_prefix}_flash_controller
+  flash_light: ${id_prefix}_flash
+  flash_pre_time: 7000ms # light on before the picture, time for the exposure to settle
+  flash_post_time: 200ms
 
-# sensor:
-  # - platform: template
-    # id: ${id_prefix}_tflite_camera_class
-    # name: "TFLite Camera Class"
-    # entity_category: diagnostic
-  # - platform: template
-    # id: ${id_prefix}_tflite_camera_confidence
-    # name: "TFLite Camera Confidence"
-    # accuracy_decimals: 3
-    # entity_category: diagnostic
+# [CASE B] The three models of the autoconfig on the device, downloaded for a search only.
+# Keep a commit in each URL: the firmware holds the checksum of the file.
+# http_request:
+#
+# tflite_http_runtime:
+  # - id: ${id_prefix}_finder_model
+    # url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_finder_uint8.tflite
+  # - id: ${id_prefix}_updown_model
+    # url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_updown_uint8.tflite
+  # - id: ${id_prefix}_digitbox_model
+    # url: https://github.com/nliaudat/esphome_ai_component/blob/62f22dacfe77c5bc32fc4a55834eebb29b39d485/samples/models/meternet_digitbox_uint8.tflite
+    # tensor_arena_size: 5520KB
 
-# optional : flash light at taking image
-# flash_light_controller:
-  # id: ${id_prefix}_flash_controller
-  # flash_light: ${id_prefix}_flash
-  # flash_pre_time: 7000ms # 7 seconds before update (time to stabilize) (works with 5sec on my board)
-  # flash_post_time: 200ms # 2 seconds after update (works with 100ms on my board)
-  # debug: true
+# data_collector:
+  # id: ${id_prefix}_data_collector
+  # upload_url: "http://192.168.1.121:5123/api/upload/${id_prefix}"
+  # api_key: !secret datacollector_api_key
 
-data_collector:
-  id: ${id_prefix}_data_collector
-  upload_url: "http://192.168.1.121:5123/api/upload/${id_prefix}"
-  api_key: !secret datacollector_api_key
+value_validator:
+  - id: ${id_prefix}_validator
+    allow_negative_rates: false          # Allow values < previous value (default: false)
+    max_absolute_diff: 300               # Max allowed absolute change (default: 100)
 
-# value_validator:
-  # - id: ${id_prefix}_validator
-    # allow_negative_rates: false          # Allow values < previous value (default: false)
-    # max_absolute_diff: 300               # Max allowed absolute change (default: 100)
+    enable_smart_validation: true        # Enable adaptive validation (default: true)
 
-    # enable_smart_validation: true        # Enable adaptive validation (default: true)
-    # smart_validation_window: 5           # Window size for pattern analysis (default: 5)
-
-    # high_confidence_threshold: 0.95      # Threshold for high confidence (default: 90%)
-    # per_digit_confidence_threshold: 0.95 # Min confidence per digit (default: 85%)
-    # strict_confidence_check: true       # Require all digits meet threshold (default: false)
-
-    # max_history_size: 50kB               # Max history memory usage (default: 50kB)
+    high_confidence_threshold: 0.95      # Threshold for high confidence (default: 90%)
+    per_digit_confidence_threshold: 0.95 # Min confidence per digit (default: 85%)
+    strict_confidence_check: true       # Require all digits meet threshold (default: false)
 
 meter_reader_tflite:
   id: ${id_prefix}_meter_reader
-  # validator: ${id_prefix}_validator
+  validator: ${id_prefix}_validator
   confidence_threshold: 0.99 # Only if validator is disabled
   camera_id: ${id_prefix}_espcam
   decoder_id: ${id_prefix}_decoder
+  # rotation: 270 # [CASE C] clockwise degrees; the autoconfig finds it in the other cases
   background_inference: true # the runtime runs one model at a time
   # model: "models/dig-class100-0180-s2-q.tflite"
   model: ${id_prefix}_tflite   # ID of the tflite_micro_runtime entry above
 
-  update_interval: 30s
+  update_interval: 60s
 
-  collect_low_confidence: true # [Optional] Default: true. Required for data collector. Defines what is considered "low confidence" (uses confidence_threshold).
+  # collect_low_confidence: true # [Optional] Default: true. Required for data collector. Defines what is considered "low confidence" (uses confidence_threshold).
   # collect_min_global_confidence: 0.9 # [Optional] Default: 0.90. Low confidence override for data collection (Average < Value). Prerequisite: data_collector.
   # collect_min_digit_confidence: 0.9 # [Optional] Default: 0.90. Low confidence override for data collection (Any Digit < Value). Prerequisite: data_collector.
 
+  # [CASE A] A server finds the counter and its wheels (OV2640, no window: on the esp32_camera).
+  # THE PUBLIC SERVER RECEIVES YOUR METER'S PICTURE. It keeps it in memory only, for the search.
+  # Fair use: 10 searches an hour, 200 a day for everyone. No promise of availability.
+  # To run your own, see tools/autoconfig_server/README.md.
+  autoconfig:
+    id: ${id_prefix}_autoconfig
+    server_url: https://autoconfig-server-7kxkkhmjga-ew.a.run.app
+    # api_key: !secret autoconfig_api_key # only if your own server asks for one
+    status:
+      name: "Counter finder"
+
+  # [CASE B] The same search on the device.
+  # autoconfig:
+    # id: ${id_prefix}_autoconfig
+    # finder_model_id: ${id_prefix}_finder_model
+    # updown_model_id: ${id_prefix}_updown_model
+    # digitbox_model_id: ${id_prefix}_digitbox_model
+    # status:
+      # name: "Counter finder"
+
   # debug: true
-  debug_image: false # static embedded image (debug.jpg)
-  debug_image_out_serial: false
+  # debug_image: false # static embedded image (debug.jpg)
+  # debug_image_out_serial: false
   # debug_memory: true
   # debug_timing: true
 
   # Preview of what the AI sees (Rotated Live Cam)
   # Set to true to enable continuous updates, or false for on-demand only (via button)
-  generate_preview: false # need web_server: port: 80 (wait for update_interval to be reached)
+  # generate_preview: false # need web_server: port: 80 (wait for update_interval to be reached)
   # show_crop_areas: true # DEV (not ready for production) Draw boxes on preview
 
   crop_zones_global: ${id_prefix}_crop_zones  # Reference the global variables set in globals_AI_component.yaml | To update, use http://[hassio]/developer-tools/action >esphome.[s3cam_tflite]_set_crop_zones | to get, use the tools>draw_regions.py
-  # flash_light_controller: ${id_prefix}_flash_controller
+  flash_light_controller: ${id_prefix}_flash_controller
 
-  data_collector: ${id_prefix}_data_collector
+  # data_collector: ${id_prefix}_data_collector
   # collect_low_confidence: true
 
   value_sensor: ${id_prefix}_meter_value
@@ -228,6 +239,15 @@ meter_reader_tflite:
 #   value:
 #     name: "SSOCR Value"
 
+# [CASE A] [CASE B] Searches again, after the camera or the meter has moved.
+button:
+  - platform: template
+    name: "Autoconfig"
+    icon: "mdi:image-search"
+    entity_category: config
+    on_press:
+      - lambda: id(${id_prefix}_autoconfig).find();
+
 # web_server: # needed if generate_preview: true
   # port: 80
 
@@ -246,7 +266,7 @@ packages:
   # Component-specific controls (comment to disable individual controls)
   - !include components/meter_reader_tflite/meter_reader_tflite_controls.yaml
   # - !include components/value_validator/value_validator_controls.yaml
-  # - !include components/flash_light_controller/flash_light_controller_controls.yaml
+  - !include components/flash_light_controller/flash_light_controller_controls.yaml
   - !include components/esp32_camera_utils/esp32_camera_utils_controls.yaml
   # - !include data_collector_controls.yaml
   # - !include components/analog_gauge_reader_legacy/analog_gauge_reader_controls.yaml

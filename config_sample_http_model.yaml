@@ -22,6 +22,10 @@ external_components: !include tflite_internal_components.yaml
 
 http_request:
 
+# Exposes the button to Home Assistant; the board keeps running without one.
+api:
+  reboot_timeout: 0s
+
 tflite_http_runtime:
   - id: ${id_prefix}_model
     # AnomalyNet fp32, see config_sample_tabular_anomaly.yaml: float32 [1, 32] in,

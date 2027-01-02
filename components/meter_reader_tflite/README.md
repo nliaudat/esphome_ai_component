@@ -200,6 +200,11 @@ running one.
 Set `background_inference: false` to run inference on the main loop instead, for
 example with an older runtime.
 
+## 🎯 Autoconfig (alpha, optional)
+
+An `autoconfig:` block finds the counter and its wheels in the camera picture and sets the window, the rotation and
+the crop zones by itself. See [AUTOCONFIG.md](AUTOCONFIG.md). Without the block, nothing of it is compiled in.
+
 ## 🖼️ Preview
 
 With `web_server`, `/preview` shows the last frame.

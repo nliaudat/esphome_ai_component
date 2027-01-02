@@ -47,7 +47,7 @@ JpegBuffer::~JpegBuffer() {
 }
 
 ESP32CameraJPEGDecoder::ESP32CameraJPEGDecoder(camera::PixelFormat output_format, uint16_t rotation, size_t preallocate)
-    : output_format_(output_format), rotation_degrees_(rotation) {
+    : output_format_(output_format), rotation_degrees_(rotation), reserved_(preallocate != 0) {
   if (preallocate == 0)
     return;
   this->output_ = std::make_unique<JpegBuffer>(preallocate);
@@ -155,11 +155,15 @@ camera::DecoderError ESP32CameraJPEGDecoder::decode(const uint8_t *data, size_t 
     return camera::DECODER_ERROR_FAILED;
   }
 
-  if (this->output_ == nullptr || this->output_->capacity() < static_cast<size_t>(output_length)) {
-    // Let the old buffer go first: a bigger frame should not need both in PSRAM
+  // A reserved buffer only grows. Otherwise it follows the frame size, which changes when the camera's window
+  // does, so that a smaller window gives the memory back.
+  const size_t needed = static_cast<size_t>(output_length);
+  if (this->output_ == nullptr || this->output_->capacity() < needed ||
+      (!this->reserved_ && this->output_->capacity() != needed)) {
+    // Let the old buffer go first: another frame size should not need both in PSRAM
     // at the same time.
     this->output_.reset();
-    this->output_ = std::make_unique<JpegBuffer>(static_cast<size_t>(output_length));
+    this->output_ = std::make_unique<JpegBuffer>(needed);
     if (!this->output_->valid()) {
       ESP_LOGE(TAG, "Failed to allocate %d bytes for the JPEG output", output_length);
       this->output_.reset();
